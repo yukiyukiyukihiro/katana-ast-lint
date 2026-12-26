@@ -108,3 +108,39 @@ fn later_operands_only_protect_observations_that_reach_them() {
         assert_eq!(lint(&source).len(), expected, "{body}");
     }
 }
+
+#[test]
+fn exhaustive_paths_preserve_the_same_input_error() {
+    for branch in [
+        "if flag { result.map(a) } else { result.map(b) }",
+        "if flag { result? } else { result.map(b)? };",
+        "if flag { return result; } else { return result.map(b); }",
+        "if a { result } else if b { result.map(b) } else { result }",
+        "let out = if flag { result } else { result.map(a) }; out?",
+        "match flag { true => result.map(a), false => result.map(b) }",
+        "match mode { A => result, B => result, C => result }",
+        "match mode { A if ready => result, _ => result.map(convert) }",
+        "match flag { true => { let x = result; x }, _ => result }",
+    ] {
+        assert_eq!(diagnostics(branch), 0, "{branch}");
+    }
+}
+
+#[test]
+fn a_missing_path_or_different_binding_cannot_prove_propagation() {
+    for branch in [
+        "if flag { result?; }",
+        "if flag { Ok(()) } else { result.map(b) }",
+        "if let Some(result) = cached { result } else { result }",
+        "if flag { let result = other(); result } else { result }",
+        "if flag { if skip { return Ok(()); } result } else { result }",
+        "if { result = other(); flag } { result } else { result }",
+        "if flag { result } else { result }; Ok(())",
+        "match flag { true => result, _ => other() }",
+        "match cached { Some(result) => result, None => result }",
+        "match flag { true => result, _ => result }; Ok(())",
+        "match flag { true if skip => Ok(()), _ => result }",
+    ] {
+        assert_eq!(diagnostics(branch), 1, "{branch}");
+    }
+}

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use syn::visit::Visit;
 use syn::{Expr, Ident, Pat, Stmt};
 
+mod branches;
 mod control_flow;
 mod evaluation;
 pub(super) use evaluation::operand_states;

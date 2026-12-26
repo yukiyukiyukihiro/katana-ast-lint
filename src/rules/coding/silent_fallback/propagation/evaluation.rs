@@ -1,4 +1,4 @@
-use super::{Names, analyze_block, control_flow, preserves_error};
+use super::{Names, analyze_block, branches, control_flow, preserves_error};
 use syn::{BinOp, Expr};
 
 use std::iter::once;
@@ -78,6 +78,8 @@ pub(super) fn record(later: &mut Names, expr: &Expr, forward: bool) {
         Expr::Try(inner) => record(later, &inner.expr, true),
         Expr::Paren(inner) => record(later, &inner.expr, forward),
         Expr::Group(inner) => record(later, &inner.expr, forward),
+        Expr::If(node) => branches::conditional(later, node, forward),
+        Expr::Match(node) => branches::selection(later, node, forward),
         Expr::Block(inner) => {
             let (_, sources) = analyze_block(&inner.block, Names::new(), forward);
             later.extend(sources);
@@ -89,12 +91,10 @@ pub(super) fn record(later: &mut Names, expr: &Expr, forward: bool) {
     }
 }
 
-/* WHY: 分岐・ループで必ず評価するのは入力側。クロージャや async、try の本体は別の伝播先を持つ。 */
+/* WHY: ループで必ず評価するのは入力側。クロージャや async、try の本体は別の伝播先を持つ。 */
 fn record_input(later: &mut Names, expr: &Expr) {
     let input = match expr {
         Expr::Binary(op) => &op.left,
-        Expr::If(branch) => &branch.cond,
-        Expr::Match(branch) => &branch.expr,
         Expr::Let(binding) => &binding.expr,
         Expr::While(node) => &node.cond,
         Expr::ForLoop(node) => &node.expr,
