@@ -68,3 +68,29 @@ fn non_exiting_branches_and_returns_in_separate_bodies_preserve_propagation() {
         assert_eq!(inspect(branch), 0, "{branch}");
     }
 }
+
+#[test]
+fn replacement_does_not_propagate_the_preceding_result() {
+    for statement in [
+        "let result = FALLBACK;",
+        "let result: Result<_, _> = FALLBACK;",
+        "let (result, n) = (FALLBACK, 2);",
+        "result = FALLBACK;",
+        "(result, n) = (FALLBACK, 2);",
+    ] {
+        let replacement = statement.replace(
+            "FALLBACK",
+            "match &result { Ok(v) => Ok(v.clone()), Err(_) => Ok(Vec::new()) }",
+        );
+        let body = format!("let mut result = fs::read(path); {replacement} result");
+        assert_eq!(lint(&body).len(), 1, "{body}");
+    }
+}
+
+#[test]
+fn initializer_can_propagate_the_previous_binding_before_replacement() {
+    let body = "let result = fs::read(path);
+        let status = match &result { Ok(_) => true, Err(_) => false };
+        let result = result?; log(status); Ok(result)";
+    assert!(lint(body).is_empty());
+}

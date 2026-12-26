@@ -20,6 +20,34 @@ struct Exits<'a> {
 }
 
 impl Exits<'_> {
+    fn invalidate_assignment(&mut self, target: &Expr) {
+        match target {
+            Expr::Tuple(tuple) => {
+                for target in &tuple.elems {
+                    self.invalidate_assignment(target);
+                }
+            }
+            Expr::Array(array) => {
+                for target in &array.elems {
+                    self.invalidate_assignment(target);
+                }
+            }
+            Expr::Struct(record) => {
+                for field in &record.fields {
+                    self.invalidate_assignment(&field.expr);
+                }
+            }
+            Expr::Paren(inner) => self.invalidate_assignment(&inner.expr),
+            _ => {
+                if let Some(name) = variable(target)
+                    && self.visible.contains(name)
+                {
+                    self.later.remove(name);
+                }
+            }
+        }
+    }
+
     fn scoped(&mut self, visit: impl FnOnce(&mut Self)) {
         let outer = self.visible.clone();
         visit(self);
@@ -87,11 +115,7 @@ impl<'ast> Visit<'ast> for Exits<'_> {
                 self.loops -= 1;
             }
             Expr::Assign(node) => {
-                if let Some(name) = variable(&node.left)
-                    && self.visible.contains(name)
-                {
-                    self.later.remove(name);
-                }
+                self.invalidate_assignment(&node.left);
                 self.visit_expr(&node.right);
             }
             _ => visit::visit_expr(self, expr),

@@ -68,7 +68,7 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
     fn visit_block(&mut self, block: &'ast syn::Block) {
         let outer = std::mem::take(&mut self.propagated);
         self.scoped(|visitor| {
-            let later = propagation::after_each_statement(block);
+            let later = propagation::initializer_guarantees(block);
             for (stmt, names) in block.stmts.iter().zip(later.into_iter().rev()) {
                 visitor.propagated = names;
                 visitor.visit_stmt(stmt);
