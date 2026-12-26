@@ -10,17 +10,10 @@ main() {
 
   if ! node26_ready; then
     local nvm_dir="${NVM_DIR:-${HOME}/.nvm}"
-    if [[ -s "${nvm_dir}/nvm.sh" ]]; then
-      # shellcheck source=/dev/null
-      . "${nvm_dir}/nvm.sh" --no-use
-      nvm use --silent 26 >/dev/null || true
-    fi
-    if ! node26_ready; then
-      select_installed_node26 "${nvm_dir}" || {
-        echo "OpenSpec requires Node.js 26 and npx. Install Node.js 26 or set KAL_OPENSPEC_BIN." >&2
-        exit 127
-      }
-    fi
+    select_installed_node26 "${nvm_dir}" || {
+      echo "OpenSpec requires Node.js 26 and npx. Install Node.js 26 or set KAL_OPENSPEC_BIN." >&2
+      exit 127
+    }
   fi
   exec npx -y "${OPENSPEC_NPX_PACKAGE}" "$@"
 }

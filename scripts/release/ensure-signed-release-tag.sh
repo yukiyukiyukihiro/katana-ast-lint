@@ -6,28 +6,25 @@ REMOTE="${2:-origin}"
 TAGGER_NAME="${RELEASE_TAGGER_NAME:-Katana Release}"
 TAGGER_EMAIL="${RELEASE_TAGGER_EMAIL:-hfuruno0114@gmail.com}"
 
-validate_local_tag() {
-  if [[ "$(git cat-file -t "${TAG}" 2>/dev/null || true)" != "tag" ]]; then
-    echo "${TAG} exists but is not an annotated signed tag." >&2
+ref="refs/tags/${TAG}"
+remote_tag="$(git ls-remote --refs --tags "$REMOTE" "$ref")"
+if [[ -n "$remote_tag" ]]; then
+  git fetch --quiet "$REMOTE" "$ref:$ref"
+fi
+
+if git show-ref --verify --quiet "$ref"; then
+  tag_type="$(git cat-file -t "$ref")"
+  target="$(git rev-parse "$ref^{commit}")"
+  head="$(git rev-parse HEAD)"
+  if [[ "$tag_type" != tag || "$target" != "$head" ]]; then
+    echo "$TAG must be an annotated tag for the release commit." >&2
     exit 1
   fi
-}
-
-if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-  validate_local_tag
-  scripts/release/assert-tag-safe.sh "${TAG}" "${REMOTE}"
-  git push "${REMOTE}" "refs/tags/${TAG}"
-  echo "Tag ${TAG} already exists locally; pushed or confirmed remote tag."
-  exit 0
-fi
-
-if git remote get-url "${REMOTE}" >/dev/null 2>&1; then
-  git fetch --quiet "${REMOTE}" "refs/tags/${TAG}:refs/tags/${TAG}" || true
-fi
-
-if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-  validate_local_tag
-  echo "Tag ${TAG} already exists on ${REMOTE}; skipping creation."
+  if [[ -z "$remote_tag" ]]; then
+    git tag -v "$TAG"
+    git push "$REMOTE" "$ref"
+  fi
+  echo "$TAG references the release commit."
   exit 0
 fi
 
