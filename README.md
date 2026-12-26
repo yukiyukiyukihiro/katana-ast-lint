@@ -20,8 +20,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://github.com/HiroyukiFuruno/katana-ast-lint/actions/workflows/test-and-build.yml"><img src="https://github.com/HiroyukiFuruno/katana-ast-lint/actions/workflows/test-and-build.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/HiroyukiFuruno/katana-ast-lint/releases/latest"><img src="https://img.shields.io/github/v/release/HiroyukiFuruno/katana-ast-lint" alt="Latest Release"></a>
+  <a href="https://github.com/yukiyukiyukihiro/katana-ast-lint/actions/workflows/test-and-build.yml"><img src="https://github.com/yukiyukiyukihiro/katana-ast-lint/actions/workflows/test-and-build.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/yukiyukiyukihiro/katana-ast-lint/releases/latest"><img src="https://img.shields.io/github/v/release/yukiyukiyukihiro/katana-ast-lint" alt="Latest Release"></a>
   <a href="https://crates.io/crates/katana-ast-lint"><img src="https://img.shields.io/crates/v/katana-ast-lint.svg" alt="crates.io"></a>
   <a href="https://docs.rs/katana-ast-lint"><img src="https://img.shields.io/badge/docs.rs-katana--ast--lint-blue" alt="docs.rs"></a>
 </p>

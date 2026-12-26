@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.1
+
+- Update proc-macro2 to 1.0.109 and refresh compatible transitive dependencies. The library API and CLI are unchanged.
+- Use Node.js 26 for npm-based OpenSpec validation. Update OpenSpec, the pinned install action and the verified Windows just archive. Use the current GitHub repository in package metadata and release checks.
+
 ## v0.6.0
 
 - Breaking change for Rust callers using the parser and rule APIs directly. Use syn 3 for file and attribute types passed to or returned by these APIs. The CLI interface is unchanged.

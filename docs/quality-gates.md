@@ -12,7 +12,7 @@
 | `just check` | Run all local gates above | Yes |
 | `just release-check` | Run local release preflight without requiring crates.io token | Yes |
 
-OpenSpec validation via npm requires Node.js 22.12 or later. CI runs it on Node.js 26.
+Use Node.js 26 and npx for OpenSpec validation locally and in CI.
 
 ## AST Lint Invariants
 

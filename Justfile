@@ -8,7 +8,7 @@ JOBS := env_var_or_default("JOBS", "2")
 VERSION := env_var_or_default("VERSION", `awk -F '"' '/^version = / { print $2; exit }' Cargo.toml`)
 VERSION_BARE := replace(VERSION, "v", "")
 TAG := "v" + VERSION_BARE
-RELEASE_REPO := env_var_or_default("RELEASE_REPO", "HiroyukiFuruno/katana-ast-lint")
+RELEASE_REPO := env_var_or_default("RELEASE_REPO", "yukiyukiyukihiro/katana-ast-lint")
 RELEASE_TAGGER_NAME := env_var_or_default("RELEASE_TAGGER_NAME", "HiroyukiFuruno")
 RELEASE_TAGGER_EMAIL := env_var_or_default("RELEASE_TAGGER_EMAIL", "hfuruno0114@gmail.com")
 
