@@ -60,32 +60,39 @@ impl FailureVisitor<'_> {
 
 impl<'ast> Visit<'ast> for FailureVisitor<'_> {
     fn visit_item(&mut self, item: &'ast syn::Item) {
-        let outer = std::mem::take(&mut self.bindings);
-        visit::visit_item(self, item);
-        self.bindings = outer;
+        self.scoped(|v| {
+            v.bindings.clear();
+            v.propagated.clear();
+            visit::visit_item(v, item);
+        });
     }
 
     fn visit_block(&mut self, block: &'ast syn::Block) {
-        let outer = std::mem::take(&mut self.propagated);
-        self.scoped(|visitor| {
-            let later = propagation::initializer_guarantees(block);
-            for (stmt, names) in block.stmts.iter().zip(later.into_iter().rev()) {
-                visitor.propagated = names;
-                visitor.visit_stmt(stmt);
+        self.scoped(|v| {
+            let inherited = std::mem::take(&mut v.propagated);
+            let states = propagation::initializer_guarantees(block, inherited);
+            for (stmt, names) in block.stmts.iter().zip(states) {
+                v.propagated = names;
+                v.visit_stmt(stmt);
             }
         });
-        self.propagated = outer;
+    }
+
+    fn visit_expr_async(&mut self, future: &'ast syn::ExprAsync) {
+        self.scoped(|v| {
+            v.propagated.clear();
+            visit::visit_expr_async(v, future);
+        });
     }
 
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
-        let outer = std::mem::take(&mut self.propagated);
-        self.scoped(|visitor| {
+        self.scoped(|v| {
+            v.propagated.clear();
             for input in &closure.inputs {
-                visitor.shadow(input);
+                v.shadow(input);
             }
-            visit::visit_expr_closure(visitor, closure);
+            visit::visit_expr_closure(v, closure);
         });
-        self.propagated = outer;
     }
 
     fn visit_expr_let(&mut self, node: &'ast syn::ExprLet) {

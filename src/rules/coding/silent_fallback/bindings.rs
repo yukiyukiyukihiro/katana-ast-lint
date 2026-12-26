@@ -18,12 +18,15 @@ impl<'ast> Visit<'ast> for Shadowed<'_> {
 impl FailureVisitor<'_> {
     pub(super) fn scoped(&mut self, visit: impl FnOnce(&mut Self)) {
         let outer = self.bindings.clone();
+        let propagated = self.propagated.clone();
         visit(self);
         self.bindings = outer;
+        self.propagated = propagated;
     }
 
     pub(super) fn shadow(&mut self, pat: &Pat) {
         Shadowed(&mut self.bindings).visit_pat(pat);
+        Shadowed(&mut self.propagated).visit_pat(pat);
     }
 
     pub(super) fn bind(&mut self, pat: &Pat, fallible: bool) {

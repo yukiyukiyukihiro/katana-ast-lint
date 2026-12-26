@@ -125,3 +125,18 @@ fn distinguishes_pattern_bindings_from_captured_results() {
 
 #[path = "failure_handling/propagation.rs"]
 mod propagation;
+
+#[test]
+fn distinguishes_refutable_bindings_from_catch_all_patterns() {
+    for (pat, count) in [
+        ("e @ Error::NotFound", 0),
+        ("e @ Error::Io(_)", 0),
+        ("e @ (Error::Gone | Error::NotFound)", 0),
+        ("e @ _", 1),
+        ("(e)", 1),
+        ("ref e", 1),
+    ] {
+        let body = format!("match load() {{ Err({pat}) => Vec::new(), other => other? }};");
+        assert_eq!(lint(&body).len(), count, "{pat}");
+    }
+}

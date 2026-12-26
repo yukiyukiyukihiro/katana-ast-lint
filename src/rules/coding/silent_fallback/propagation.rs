@@ -8,16 +8,23 @@ mod control_flow;
 type Names = HashSet<Ident>;
 
 /* WHY: 後続の文で同じ結果を返すことが確認できる場合に限り、参照による観測と判断する。 */
-pub(super) fn initializer_guarantees(block: &syn::Block) -> Vec<Names> {
+pub(super) fn initializer_guarantees(block: &syn::Block, mut inherited: Names) -> Vec<Names> {
     let mut later = Names::new();
     let mut states = Vec::with_capacity(block.stmts.len());
-    for stmt in block.stmts.iter().rev() {
+    /* WHY: 外側の変数を参照できるのは、そのブロックで別の値を束縛する直前まで。 */
+    for stmt in &block.stmts {
+        states.push(inherited.clone());
+        if let Stmt::Local(local) = stmt {
+            Shadowed(&mut inherited).visit_pat(&local.pat);
+        }
+    }
+    for (stmt, names) in block.stmts.iter().zip(&mut states).rev() {
         /* WHY: この文で新しく作る値の伝播を、初期化前の同名変数の伝播と混同しない。 */
         control_flow::retain_guaranteed(stmt, &mut later);
         if let Stmt::Local(local) = stmt {
             Shadowed(&mut later).visit_pat(&local.pat);
         }
-        states.push(later.clone());
+        names.extend(later.iter().cloned());
         match stmt {
             Stmt::Local(local) => {
                 if let Some(init) = &local.init {

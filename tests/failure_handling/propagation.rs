@@ -94,3 +94,30 @@ fn initializer_can_propagate_the_previous_binding_before_replacement() {
         let result = result?; log(status); Ok(result)";
     assert!(lint(body).is_empty());
 }
+
+#[test]
+fn nested_observations_inherit_only_guarantees_for_visible_bindings() {
+    let diagnostic = "match &result { Ok(_) => \"ok\", Err(_) => \"failed\" }";
+    for (scope, count) in [
+        ("{ INSPECT }", 0),
+        ("{ { INSPECT } }", 0),
+        ("{ let result = other(); INSPECT }", 1),
+        ("{ log(INSPECT); let result = other(); inspect(result) }", 0),
+        ("{ let s = INSPECT; if skip { return Ok(s); } s }", 1),
+        (
+            "if let Some(result) = cached { INSPECT } else { INSPECT }",
+            1,
+        ),
+        (
+            "match cached { Some(result) => INSPECT, None => INSPECT }",
+            1,
+        ),
+        ("async { INSPECT }", 1),
+        ("|| { INSPECT }", 1),
+    ] {
+        let expr = scope.replace("INSPECT", diagnostic);
+        let source =
+            format!("let result = fs::read(path); let status = {expr}; log(status); result?;");
+        assert_eq!(lint(&source).len(), count, "{scope}");
+    }
+}
