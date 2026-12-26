@@ -14,6 +14,7 @@ pub mod process_command;
 pub mod prohibited_attrs;
 pub mod prohibited_types;
 pub mod scrollarea_inner_rect_leak;
+pub mod silent_fallback;
 
 pub use comment_style::CommentStyleOps;
 pub use conditional_frame::ConditionalFrameOps;
@@ -30,3 +31,4 @@ pub use process_command::ProcessCommandOps;
 pub use prohibited_attrs::ProhibitedAttributesOps;
 pub use prohibited_types::ProhibitedTypesOps;
 pub use scrollarea_inner_rect_leak::ScrollAreaInnerRectLeakOps;
+pub use silent_fallback::SilentFallbackOps;

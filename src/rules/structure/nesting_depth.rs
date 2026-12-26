@@ -17,7 +17,10 @@ impl NestingDepthOps {
         syntax: &syn::File,
         config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        let max_depth = config.threshold.unwrap_or(MAX_NESTING_DEPTH);
+        let max_depth = config
+            .threshold
+            .unwrap_or(MAX_NESTING_DEPTH)
+            .min(MAX_NESTING_DEPTH);
         let mut visitor = NestingDepthVisitor::new(path.to_path_buf(), max_depth);
         visitor.visit_file(syntax);
         visitor.violations
@@ -84,18 +87,6 @@ impl<'ast> Visit<'ast> for NestingDepthVisitor {
         self.check_depth(node.match_token.span);
         syn::visit::visit_expr_match(self, node);
         self.current_depth -= 1;
-    }
-
-    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
-        syn::visit::visit_item_mod(self, node);
-    }
-
-    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-        syn::visit::visit_item_fn(self, node);
-    }
-
-    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        syn::visit::visit_impl_item_fn(self, node);
     }
 }
 

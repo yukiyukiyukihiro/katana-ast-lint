@@ -13,10 +13,10 @@ impl CommentStyleOps {
         _syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        let Ok(content) = std::fs::read_to_string(path) else {
-            return Vec::new();
-        };
+        crate::utils::LinterParserOps::with_source(path, |source| Self::check(path, source))
+    }
 
+    pub(crate) fn check(path: &Path, content: &str) -> Vec<Violation> {
         content
             .lines()
             .enumerate()

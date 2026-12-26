@@ -16,8 +16,9 @@ impl KatanaAstLint {
 
     /// Loads workspace configuration and resolves relative input paths from the workspace root.
     pub fn try_from_workspace() -> Result<Self, KalRunError> {
-        let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let root = Self::find_workspace_root(&current_dir).unwrap_or_else(|| current_dir.clone());
+        let current_dir =
+            std::env::current_dir().map_err(|e| KalRunError::System(e.to_string()))?;
+        let root = Self::find_workspace_root(&current_dir)?;
         let mut config = AstLinterOps::try_load_config(std::slice::from_ref(&root))?;
         config.resolve_input_roots(&root);
         Ok(Self {
@@ -27,26 +28,26 @@ impl KatanaAstLint {
         })
     }
 
-    fn find_workspace_root(start: &Path) -> Option<PathBuf> {
-        let mut curr = start.to_path_buf();
-        loop {
-            let manifest = curr.join("Cargo.toml");
-            if manifest.exists()
-                && std::fs::read_to_string(&manifest)
-                    .ok()
-                    .is_some_and(|s| s.contains("[workspace]"))
-            {
-                return Some(curr);
-            }
-            if !curr.pop() {
-                break;
+    fn find_workspace_root(start: &Path) -> Result<PathBuf, KalRunError> {
+        for dir in start.ancestors() {
+            let manifest = dir.join("Cargo.toml");
+            match std::fs::read_to_string(&manifest) {
+                Ok(text) if text.contains("[workspace]") => return Ok(dir.to_path_buf()),
+                Ok(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(KalRunError::System(format!(
+                        "Cannot read {}: {error}",
+                        manifest.display()
+                    )));
+                }
             }
         }
-        None
+        Ok(start.to_path_buf())
     }
 
     pub fn with_config(config: config::KalConfig) -> Self {
-        let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let current_dir = std::env::current_dir().expect("cannot determine the lint root");
         Self {
             config,
             root: current_dir,
@@ -154,6 +155,7 @@ impl KatanaAstLint {
                 RuleImplementation::RustFile(lint) => {
                     sources.lint_directory(
                         root,
+                        rule.id,
                         config,
                         |path, scoped_path, syntax, config| {
                             rule.lint_rust_file(lint, path, scoped_path, syntax, config)

@@ -66,6 +66,15 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(self.output.read_text(), "")
         self.assertEqual(self.crate.read_bytes(), b"old")
 
+    def test_missing_test_input_blocks_handoff(self):
+        (self.root / "kal.json").write_text("{}")
+        self.source.write_text('#[test] fn config(){ let _ = include_str!("../kal.json"); }')
+        result = self.run_package()
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"kal.json", result.stderr)
+        self.assertEqual(self.output.read_text(), "")
+        self.assertEqual(self.crate.read_bytes(), b"old")
+
     def test_failed_save(self):
         self.crate.with_suffix(".crate.sha256").mkdir()
         self.assertNotEqual(self.run_package().returncode, 0)

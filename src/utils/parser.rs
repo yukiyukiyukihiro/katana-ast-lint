@@ -3,6 +3,27 @@ use std::path::Path;
 
 pub struct LinterParserOps;
 
+pub(crate) struct RustInput {
+    pub source: String,
+    pub syntax: syn::File,
+}
+
+impl RustInput {
+    pub fn load(path: &Path) -> Result<Self, Vec<Violation>> {
+        let source = LinterParserOps::read_source(path)?;
+        let syntax = syn::parse_file(&source).map_err(|err| {
+            let (line, column) = LinterParserOps::span_location(err.span());
+            vec![Violation::err(
+                path.to_path_buf(),
+                line,
+                column,
+                format!("Syntax parse error: {err}"),
+            )]
+        })?;
+        Ok(Self { source, syntax })
+    }
+}
+
 impl LinterParserOps {
     pub fn has_cfg_test_attr(attrs: &[syn::Attribute]) -> bool {
         attrs
@@ -27,25 +48,29 @@ impl LinterParserOps {
         (span.start().line, span.start().column + 1)
     }
 
-    pub fn parse_file(path: &Path) -> Result<syn::File, Vec<Violation>> {
-        let source = std::fs::read_to_string(path).map_err(|err| {
+    pub(crate) fn read_source(path: &Path) -> Result<String, Vec<Violation>> {
+        std::fs::read_to_string(path).map_err(|err| {
             vec![Violation::err(
                 path.to_path_buf(),
                 0,
                 0,
                 format!("Rust file read error: {err}"),
             )]
-        })?;
-
-        syn::parse_file(&source).map_err(|err| {
-            let (line, column) = Self::span_location(err.span());
-            vec![Violation::err(
-                path.to_path_buf(),
-                line,
-                column,
-                format!("Syntax parse error: {err}"),
-            )]
         })
+    }
+
+    pub fn parse_file(path: &Path) -> Result<syn::File, Vec<Violation>> {
+        RustInput::load(path).map(|input| input.syntax)
+    }
+
+    pub(crate) fn with_source(
+        path: &Path,
+        run: impl FnOnce(&str) -> Vec<Violation>,
+    ) -> Vec<Violation> {
+        match Self::read_source(path) {
+            Ok(text) => run(&text),
+            Err(errors) => errors,
+        }
     }
 
     pub fn is_allowed_string(s: &str) -> bool {

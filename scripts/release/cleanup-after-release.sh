@@ -1,59 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DEFAULT_BRANCH="${KATANA_DEFAULT_BRANCH:-master}"
-REMOTE_NAME="${KATANA_REMOTE:-origin}"
-TARGET_VERSION="${KATANA_RELEASE_VERSION:-}"
-apply_changes=0
-skip_pull=0
-
-usage() {
-  cat <<'EOF'
-Usage: scripts/release/cleanup-after-release.sh [options]
-
-Options:
-  --default-branch <name>   Branch name to switch to before cleanup (default: master).
-  --remote <name>           Git remote to inspect and clean (default: origin).
-  --version <vX.Y.Z>        Verify the GitHub Release exists before cleanup.
-  --apply                   Execute deletion (omit for dry-run).
-  --skip-pull               Skip pull --ff-only (for offline/manual testing).
-  --help                    Show this help.
-EOF
-}
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --default-branch)
-      DEFAULT_BRANCH="$2"
-      shift 2
-      ;;
-    --remote)
-      REMOTE_NAME="$2"
-      shift 2
-      ;;
-    --version)
-      TARGET_VERSION="$2"
-      shift 2
-      ;;
-    --apply)
-      apply_changes=1
-      shift
-      ;;
-    --skip-pull)
-      skip_pull=1
-      shift
-      ;;
-    --help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "Unknown option: $1" >&2
-      usage
-      exit 1
-      ;;
-  esac
-done
+source "$(dirname "${BASH_SOURCE[0]}")/cleanup-options.sh"
 
 require_release() {
   if [[ -z "${TARGET_VERSION}" ]]; then
@@ -63,7 +11,7 @@ require_release() {
     echo "gh is required to verify release existence when --version is set." >&2
     exit 1
   fi
-  if ! gh release view "${TARGET_VERSION}" --repo "${GITHUB_REPOSITORY:-HiroyukiFuruno/katana-ast-lint}" >/dev/null 2>&1; then
+  if ! gh release view "${TARGET_VERSION}" --repo "${GITHUB_REPOSITORY:-yukiyukiyukihiro/katana-ast-lint}" >/dev/null 2>&1; then
     echo "Release ${TARGET_VERSION} does not exist yet; aborting cleanup." >&2
     exit 1
   fi
@@ -77,7 +25,7 @@ is_merged_into_default() {
   return 1
 }
 
-current_ref="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+current_ref="$(git branch --show-current)"
 if [[ -z "${current_ref}" ]]; then
   echo "Detached HEAD; release cleanup requires a branch checkout." >&2
   exit 1
@@ -99,14 +47,15 @@ else
   echo "Skipping pull --ff-only because --skip-pull was requested."
 fi
 
-if [[ -n "$(git status --porcelain)" ]]; then
+changes="$(git status --porcelain)"
+if [[ -n "$changes" ]]; then
   echo "Refusing cleanup with dirty working tree on ${DEFAULT_BRANCH}." >&2
   exit 1
 fi
 
-default_repo_branch="$(git symbolic-ref --short "refs/remotes/${REMOTE_NAME}/HEAD" 2>/dev/null || true)"
+default_repo_branch="$(git for-each-ref --format='%(symref)' "refs/remotes/${REMOTE_NAME}/HEAD")"
 if [[ -n "$default_repo_branch" ]]; then
-  default_repo_branch="${default_repo_branch#refs/remotes/$REMOTE_NAME/}"
+  default_repo_branch="${default_repo_branch#refs/remotes/"$REMOTE_NAME"/}"
   if [[ "$default_repo_branch" != "$DEFAULT_BRANCH" ]]; then
     echo "Remote ${REMOTE_NAME} default branch is ${default_repo_branch}, expected ${DEFAULT_BRANCH}." >&2
     echo "Release cleanup will continue with ${DEFAULT_BRANCH}."
@@ -118,6 +67,7 @@ declare -A release_worktree_targets=()
 current_worktree="$(git rev-parse --show-toplevel)"
 worktree_path=""
 worktree_branch=""
+worktrees="$(git worktree list --porcelain)"
 while IFS= read -r line; do
   case "$line" in
     worktree\ *)
@@ -132,7 +82,7 @@ while IFS= read -r line; do
       worktree_branch="${line#branch }"
       ;;
   esac
-done < <(git worktree list --porcelain)
+done <<< "$worktrees"
 if [[ -n "$worktree_path" && "$worktree_branch" == refs/heads/release/* ]]; then
   branch_name="${worktree_branch#refs/heads/}"
   release_worktree_paths["$branch_name"]="${worktree_path}"
@@ -149,8 +99,9 @@ for release_branch in "${!release_worktree_paths[@]}"; do
 done
 
 delete_remote_branches=()
+remote_refs="$(git for-each-ref --format='%(refname)' "refs/remotes/${REMOTE_NAME}/release/*")"
 while IFS= read -r branch_ref; do
-  branch_name="${branch_ref#refs/remotes/${REMOTE_NAME}/}"
+  branch_name="${branch_ref#refs/remotes/"$REMOTE_NAME"/}"
   [[ -z "$branch_name" ]] && continue
   [[ "$branch_name" == "$DEFAULT_BRANCH" ]] && continue
   if ! git merge-base --is-ancestor "${branch_ref}" "refs/remotes/${REMOTE_NAME}/${DEFAULT_BRANCH}" 2>/dev/null; then
@@ -160,7 +111,7 @@ while IFS= read -r branch_ref; do
     continue
   fi
   delete_remote_branches+=("$branch_name")
-done < <(git for-each-ref --format='%(refname)' "refs/remotes/${REMOTE_NAME}/release/*" || true)
+done <<< "$remote_refs"
 
 if (( ${#delete_remote_branches[@]} == 0 )); then
   echo "No remote release branches to clean."
@@ -189,6 +140,7 @@ for branch_name in "${!release_worktree_targets[@]}"; do
 done
 
 delete_local_branches=()
+local_refs="$(git branch --list --format='%(refname:short)' 'release/*')"
 while IFS= read -r branch; do
   if [[ -z "$branch" ]]; then
     continue
@@ -200,7 +152,7 @@ while IFS= read -r branch; do
     continue
   fi
   delete_local_branches+=("$branch")
-done < <(git branch --list --format='%(refname:short)' 'release/*' 2>/dev/null || true)
+done <<< "$local_refs"
 
 if (( ${#delete_local_branches[@]} == 0 )); then
   echo "No local release branches to clean."

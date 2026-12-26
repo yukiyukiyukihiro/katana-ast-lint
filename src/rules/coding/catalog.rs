@@ -2,17 +2,17 @@ use super::{
     CommentStyleOps, ConditionalFrameOps, ErrorFirstOps, FrameStrokeOps, HorizontalLayoutOps,
     IconButtonFillOps, LazyCodeOps, MagicNumberOps, MarkdownSandboxOps, MinRectSizingOps,
     PerformanceOps, ProcessCommandOps, ProhibitedAttributesOps, ProhibitedTypesOps,
-    ScrollAreaInnerRectLeakOps,
+    ScrollAreaInnerRectLeakOps, SilentFallbackOps,
 };
 use crate::config::Severity;
 use crate::rules::{RuleCategory, RuleDefinition, RuleImplementation};
 
-pub(in crate::rules) const RULES: [RuleDefinition; 15] = [
+pub(in crate::rules) const RULES: [RuleDefinition; 16] = [
     RuleDefinition {
         id: "comment-style",
         category: RuleCategory::Coding,
         default_severity: Severity::Error,
-        hint: "Use `//` for internal comments and `///` for documentation.",
+        hint: "Use `/* WHY: ... */` for rationale and `///` for documentation.",
         implementation: RuleImplementation::RustFile(CommentStyleOps::lint_with_config),
         default_threshold: None,
     },
@@ -30,6 +30,14 @@ pub(in crate::rules) const RULES: [RuleDefinition; 15] = [
         default_severity: Severity::Error,
         hint: "Use early returns for error handling to reduce nesting.",
         implementation: RuleImplementation::RustFile(ErrorFirstOps::lint_with_config),
+        default_threshold: None,
+    },
+    RuleDefinition {
+        id: "silent-fallback",
+        category: RuleCategory::Coding,
+        default_severity: Severity::Error,
+        hint: "Propagate errors or handle the specific recoverable case.",
+        implementation: RuleImplementation::RustFile(SilentFallbackOps::lint_with_config),
         default_threshold: None,
     },
     RuleDefinition {

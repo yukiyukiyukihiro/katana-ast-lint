@@ -48,7 +48,12 @@ impl LocaleOps {
     fn get_locale_files_or_error(
         locale_dir: &Path,
     ) -> Result<Vec<std::path::PathBuf>, Vec<Violation>> {
-        let locale_files = LocaleDiscoveryOps::collect_locale_json_files(locale_dir);
+        let locale_files = LocaleDiscoveryOps::try_collect(locale_dir).map_err(|e| {
+            vec![crate::utils::ViolationReporterOps::locale_violation(
+                locale_dir,
+                format!("Cannot read locale directory: {e}"),
+            )]
+        })?;
         if locale_files.is_empty() {
             return Err(vec![crate::utils::ViolationReporterOps::locale_violation(
                 locale_dir,

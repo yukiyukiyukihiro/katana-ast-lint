@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.0
+
+- Count test files and inline tests toward the 200-line limit. Enforce three levels of nesting. Both checks and the new Rust `silent-fallback` check report errors.
+- Remove `expires_at` from `RuleConfig` and `AllowEntry` and drop chrono. Remove those fields from Rust initializers and configurations. The public Rust file collector now includes test files.
+- Report missing configuration overrides, input discovery errors, unreadable sources and invalid locale data. Share a single source snapshot across built-in checks.
+- Use the standard library's `LazyLock` for `RULE_CATALOG` and locale matching. Callers naming the previous `once_cell` type should use `std::sync::LazyLock` or access the catalog as a slice.
+- Include `kal.json` in the crate and run its tests from the packaged files before publication.
+- Update proc-macro2 to 1.0.109 and refresh compatible transitive dependencies.
+- Use Node.js 26 for npm-based OpenSpec validation. Update OpenSpec, the pinned install action and the verified Windows just archive. Use the current GitHub repository in package metadata and release checks.
+
 ## v0.6.0
 
 - Breaking change for Rust callers using the parser and rule APIs directly. Use syn 3 for file and attribute types passed to or returned by these APIs. The CLI interface is unchanged.

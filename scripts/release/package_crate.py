@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 
@@ -13,11 +14,18 @@ def interrupted(signum, _frame):
     raise SystemExit(128 + signum)
 
 
-def verify(target):
+def verify(target, package):
     env = dict(os.environ, CARGO_TARGET_DIR=str(target),
                CARGO_BUILD_BUILD_DIR=str(target / "build"))
-    child = subprocess.Popen(["cargo", "package", "--locked", "--allow-dirty"],
-                             env=env, start_new_session=True)
+    run_cargo(["package", "--locked", "--allow-dirty"], env, Path.cwd())
+    # cargo package はテストだけが参照する入力の欠落を検出しない。
+    with tarfile.open(target / "package" / package.name, "r:gz") as archive:
+        archive.extractall(target / "source", filter="data")
+    run_cargo(["test", "--locked"], env, target / "source" / package.stem)
+
+
+def run_cargo(args, env, cwd):
+    child = subprocess.Popen(["cargo", *args], env=env, cwd=cwd, start_new_session=True)
     try:
         code = child.wait()
     except BaseException:
@@ -93,7 +101,7 @@ def main(version):
     package.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".verify-", dir=package.parent) as tmp:
         target = Path(tmp).resolve()
-        verify(target)
+        verify(target, package)
         publish(target, package, checksum)
     print(f"Packaged {package}\nChecksum {checksum}")
 

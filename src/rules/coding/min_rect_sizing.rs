@@ -15,13 +15,16 @@ impl MinRectSizingOps {
         syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        Self::lint_scoped(path, path, syntax)
+        crate::utils::LinterParserOps::with_source(path, |text| {
+            Self::lint_scoped(path, path, syntax, text)
+        })
     }
 
     pub(crate) fn lint_scoped(
         path: &Path,
         scoped_path: &Path,
         syntax: &syn::File,
+        source: &str,
     ) -> Vec<Violation> {
         if scoped_path
             .to_string_lossy()
@@ -31,7 +34,6 @@ impl MinRectSizingOps {
             return Vec::new();
         }
 
-        let source = std::fs::read_to_string(path).unwrap_or_default();
         let lines: Vec<&str> = source.lines().collect();
 
         let mut visitor = MinRectSizingVisitor {
@@ -94,19 +96,19 @@ mod tests {
 
     #[test]
     fn detects_min_rect_width_and_height_leaks() {
-        let syntax = syn::parse_file(
-            r#"
+        let text = r#"
             fn demo(ui: &egui::Ui) {
                 let w = ui.min_rect().width();
                 let h = ui.min_rect().height();
                 let _ = (w, h);
             }
-            "#,
-        )
-        .expect("test source should parse");
+            "#;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), text).unwrap();
+        let syntax = syn::parse_file(text).expect("test source should parse");
 
         let violations = MinRectSizingOps::lint_with_config(
-            Path::new("/tmp/demo.rs"),
+            file.path(),
             &syntax,
             &crate::config::RuleConfig::default(),
         );

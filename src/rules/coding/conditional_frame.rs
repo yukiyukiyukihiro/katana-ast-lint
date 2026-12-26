@@ -26,13 +26,16 @@ impl ConditionalFrameOps {
         syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        Self::lint_scoped(path, path, syntax)
+        crate::utils::LinterParserOps::with_source(path, |text| {
+            Self::lint_scoped(path, path, syntax, text)
+        })
     }
 
     pub(crate) fn lint_scoped(
         path: &Path,
         scoped_path: &Path,
         syntax: &syn::File,
+        source: &str,
     ) -> Vec<Violation> {
         /* WHY: widgets/menu_button/mod.rs is the canonical wrapper around ui.menu_button().
         All other call-sites must use MenuButtonOps::show() so egui's conditional-frame
@@ -45,7 +48,6 @@ impl ConditionalFrameOps {
             return Vec::new();
         }
 
-        let source = std::fs::read_to_string(path).unwrap_or_default();
         let lines: Vec<&str> = source.lines().collect();
 
         let mut visitor = ConditionalFrameVisitor {

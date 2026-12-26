@@ -1,4 +1,5 @@
 use crate::Violation;
+use crate::utils::LinterParserOps;
 use std::path::{Path, PathBuf};
 use syn::spanned::Spanned;
 use syn::visit::Visit;
@@ -34,56 +35,31 @@ impl ProhibitedAttributesVisitor {
         }
     }
 
-    fn check_attrs(&mut self, attrs: &[syn::Attribute]) {
-        for attr in attrs {
-            self.check_single_attr(attr);
-        }
-    }
-
-    fn check_single_attr(&mut self, attr: &syn::Attribute) {
-        if !attr.path().is_ident("allow") {
-            return;
-        }
-        let Ok(nested) = attr.parse_args_with(
-            syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
-        ) else {
-            return;
-        };
-        for meta in nested {
-            if let syn::Meta::Path(path) = meta
-                && path.is_ident("dead_code")
-            {
-                self.violations.push(Violation::err(
-                    self.file.clone(),
-                    attr.span().start().line,
-                    attr.span().start().column,
-                    "Prohibited attribute: #[allow(dead_code)] is NOT allowed by system policy."
-                        .to_string(),
-                ));
-            }
-        }
+    fn report(&mut self, attr: &syn::Attribute, message: String) {
+        let (line, column) = LinterParserOps::span_location(attr.span());
+        self.violations
+            .push(Violation::err(self.file.clone(), line, column, message));
     }
 }
 
 impl<'ast> Visit<'ast> for ProhibitedAttributesVisitor {
-    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-        self.check_attrs(&node.attrs);
-        syn::visit::visit_item_fn(self, node);
-    }
-
-    fn visit_item_struct(&mut self, node: &'ast syn::ItemStruct) {
-        self.check_attrs(&node.attrs);
-        syn::visit::visit_item_struct(self, node);
-    }
-
-    fn visit_item_enum(&mut self, node: &'ast syn::ItemEnum) {
-        self.check_attrs(&node.attrs);
-        syn::visit::visit_item_enum(self, node);
-    }
-
-    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
-        self.check_attrs(&node.attrs);
-        syn::visit::visit_item_mod(self, node);
+    fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
+        if !attr.path().is_ident("allow") {
+            return;
+        }
+        let parsed = attr.parse_args_with(
+            syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+        );
+        match parsed {
+            Err(err) => self.report(attr, format!("Invalid allow attribute: {err}")),
+            Ok(items) => {
+                for item in items {
+                    if item.path().is_ident("dead_code") {
+                        self.report(attr, "Prohibited attribute: #[allow(dead_code)] is NOT allowed by system policy.".to_string());
+                    }
+                }
+            }
+        }
     }
 }
 

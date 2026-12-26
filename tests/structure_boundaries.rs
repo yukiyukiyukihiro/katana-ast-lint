@@ -36,7 +36,7 @@ fn lint_file_length(source: &str, lines: usize) -> Vec<katana_ast_lint::Violatio
 }
 
 #[test]
-fn file_length_counts_production_after_external_and_inline_test_modules() {
+fn file_length_counts_external_and_inline_test_modules_and_production() {
     let source = concat!(
         "fn before() {}\n",
         "#[cfg(test)]\nmod external;\n",
@@ -45,11 +45,11 @@ fn file_length_counts_production_after_external_and_inline_test_modules() {
         "}\n",
         "fn after() {}\n",
     );
-    assert!(lint_file_length(source, 2).is_empty());
+    assert!(lint_file_length(source, 10).is_empty());
 
-    let violations = lint_file_length(source, 1);
+    let violations = lint_file_length(source, 9);
     assert_eq!(violations.len(), 1);
-    assert!(violations[0].message.contains("current: 2"));
+    assert!(violations[0].message.contains("current: 10"));
 }
 
 #[test]
@@ -65,8 +65,28 @@ fn file_length_preserves_shared_lines_and_ignores_cfg_text_inside_strings() {
         "\"#;\n",
     );
 
-    let violations = lint_file_length(source, 7);
+    let violations = lint_file_length(source, 8);
     assert_eq!(violations.len(), 1);
-    assert!(violations[0].message.contains("current: 8"));
-    assert!(lint_file_length(source, 8).is_empty());
+    assert!(violations[0].message.contains("current: 9"));
+    assert!(lint_file_length(source, 9).is_empty());
+}
+
+#[test]
+fn inline_test_lines_count_even_without_a_final_newline() {
+    let source = format!("#[cfg(test)]\r\nmod tests {{\r\n{}}}", "\r\n".repeat(197));
+    assert!(lint_file_length(&source, 200).is_empty());
+    let longer = format!("{source}\r\n// last");
+    let violations = lint_file_length(&longer, 300);
+    assert_eq!(violations.len(), 1);
+    assert!(violations[0].message.contains("current: 201"));
+}
+
+#[test]
+fn file_read_failure_is_not_treated_as_a_short_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.rs");
+    let result = FileLengthOps::lint(&missing, &syn::parse_file("").unwrap());
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].file, missing);
+    assert!(result[0].message.contains("read error"));
 }
