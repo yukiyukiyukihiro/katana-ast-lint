@@ -2,7 +2,7 @@
 set -euo pipefail
 
 TAG="${1:?tag is required}"
-REPO="${2:-${GH_REPO:-HiroyukiFuruno/katana-ast-lint}}"
+REPO="${2:-${GH_REPO:-yukiyukiyukihiro/katana-ast-lint}}"
 ATTEMPTS="${KAL_TAG_VERIFICATION_ATTEMPTS:-12}"
 SLEEP_SECONDS="${KAL_TAG_VERIFICATION_SLEEP_SECONDS:-5}"
 
