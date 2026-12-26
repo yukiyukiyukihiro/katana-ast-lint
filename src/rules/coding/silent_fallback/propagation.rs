@@ -1,24 +1,26 @@
 use super::bindings::Shadowed;
 use std::collections::HashSet;
 use syn::visit::Visit;
-use syn::{Expr, Ident, Stmt};
+use syn::{Expr, Ident, Pat, Stmt};
 
 mod control_flow;
 
 type Names = HashSet<Ident>;
 
 /* WHY: 後続の文で同じ結果を返すことが確認できる場合に限り、参照による観測と判断する。 */
-pub(super) fn initializer_guarantees(block: &syn::Block, mut inherited: Names) -> Vec<Names> {
+pub(super) fn initializer_guarantees(
+    block: &syn::Block,
+    inherited: Names,
+    forward: bool,
+) -> Vec<(Names, bool)> {
     let mut later = Names::new();
-    let mut states = Vec::with_capacity(block.stmts.len());
-    /* WHY: 外側の変数を参照できるのは、そのブロックで別の値を束縛する直前まで。 */
-    for stmt in &block.stmts {
-        states.push(inherited.clone());
-        if let Stmt::Local(local) = stmt {
-            Shadowed(&mut inherited).visit_pat(&local.pat);
-        }
-    }
-    for (stmt, names) in block.stmts.iter().zip(&mut states).rev() {
+    let mut states = visible_bindings(block, inherited);
+    for (i, (stmt, (names, consumed))) in block.stmts.iter().zip(&mut states).enumerate().rev() {
+        *consumed = match stmt {
+            Stmt::Local(local) => is_forwarded(&local.pat, &later),
+            Stmt::Expr(_, None) => forward && i + 1 == block.stmts.len(),
+            _ => false,
+        };
         /* WHY: この文で新しく作る値の伝播を、初期化前の同名変数の伝播と混同しない。 */
         control_flow::retain_guaranteed(stmt, &mut later);
         if let Stmt::Local(local) = stmt {
@@ -28,14 +30,35 @@ pub(super) fn initializer_guarantees(block: &syn::Block, mut inherited: Names) -
         match stmt {
             Stmt::Local(local) => {
                 if let Some(init) = &local.init {
-                    record(&mut later, &init.expr, false);
+                    record(&mut later, &init.expr, *consumed);
                 }
             }
-            Stmt::Expr(expr, semi) => record(&mut later, expr, semi.is_none()),
+            Stmt::Expr(expr, _) => record(&mut later, expr, *consumed),
             _ => {}
         }
     }
     states
+}
+
+fn visible_bindings(block: &syn::Block, mut inherited: Names) -> Vec<(Names, bool)> {
+    let mut states = Vec::with_capacity(block.stmts.len());
+    /* WHY: 外側の変数を参照できるのは、そのブロックで別の値を束縛する直前まで。 */
+    for stmt in &block.stmts {
+        states.push((inherited.clone(), false));
+        if let Stmt::Local(local) = stmt {
+            Shadowed(&mut inherited).visit_pat(&local.pat);
+        }
+    }
+    states
+}
+
+fn is_forwarded(pat: &Pat, later: &Names) -> bool {
+    match pat {
+        Pat::Ident(binding) => later.contains(&binding.ident),
+        Pat::Type(typed) => is_forwarded(&typed.pat, later),
+        Pat::Paren(group) => is_forwarded(&group.pat, later),
+        _ => false,
+    }
 }
 
 fn record(later: &mut Names, expr: &Expr, tail: bool) {

@@ -121,3 +121,27 @@ fn nested_observations_inherit_only_guarantees_for_visible_bindings() {
         assert_eq!(lint(&source).len(), count, "{scope}");
     }
 }
+
+#[test]
+fn a_block_tail_is_only_forwarded_when_its_value_is_propagated() {
+    let block = "{ match &result { Ok(_) => (), Err(_) => () }; result }";
+    for (context, expected) in [
+        ("let _ = BLOCK;", 1),
+        ("let _ = { BLOCK };", 1),
+        ("drop(BLOCK);", 1),
+        ("BLOCK;", 1),
+        ("let ignored = BLOCK; Ok(())", 1),
+        ("let _ = if enabled { BLOCK } else { other() };", 1),
+        ("BLOCK", 0),
+        ("return BLOCK;", 0),
+        ("BLOCK?;", 0),
+        ("let out = BLOCK; out?", 0),
+        ("let out = BLOCK; out", 0),
+        ("if enabled { BLOCK } else { other() }", 0),
+        ("match kind { A => BLOCK, B => other() }", 0),
+    ] {
+        let value = context.replace("BLOCK", block);
+        let source = format!("let result = fs::read(path); {value}");
+        assert_eq!(lint(&source).len(), expected, "{context}");
+    }
+}

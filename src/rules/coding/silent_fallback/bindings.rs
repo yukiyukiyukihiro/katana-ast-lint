@@ -19,9 +19,11 @@ impl FailureVisitor<'_> {
     pub(super) fn scoped(&mut self, visit: impl FnOnce(&mut Self)) {
         let outer = self.bindings.clone();
         let propagated = self.propagated.clone();
+        let forward = self.forward;
         visit(self);
         self.bindings = outer;
         self.propagated = propagated;
+        self.forward = forward;
     }
 
     pub(super) fn shadow(&mut self, pat: &Pat) {
