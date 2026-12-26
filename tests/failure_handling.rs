@@ -87,3 +87,38 @@ fn attributes_are_validated_at_their_own_location() {
         assert!(result[0].column > 0);
     }
 }
+
+#[test]
+fn tracks_results_across_scopes_without_leaking_shadowed_names() {
+    for body in [
+        "if enabled { input.unwrap_or_default(); }",
+        "let f = move || input.ok();",
+        "let f = || { input.unwrap_or_default() };",
+        "{ let input = opts.data; input.unwrap_or_default(); } input.ok();",
+        "let f = |input| input.unwrap_or_default(); input.ok();",
+        "if let Some(input) = opts.data { input.unwrap_or_default(); } else { input.ok(); }",
+        "let input = input.map_err(convert); input.ok();",
+        "match read() { Err(e) if e.kind() == NotFound => Vec::new(), Err(_) => Vec::new(), Ok(v) => v };",
+    ] {
+        let violations = lint(&format!("let input = fs::read(path); {body}"));
+        assert_eq!(violations.len(), 1, "{body} {violations:?}");
+    }
+}
+
+#[test]
+fn distinguishes_pattern_bindings_from_captured_results() {
+    for body in [
+        "let f = |input: Option<_>| input.unwrap_or_default();",
+        "let f = |(input, _)| { input.unwrap_or_default() };",
+        "if let Some(input) = opts.data { input.unwrap_or_default(); }",
+        "for input in options { input.unwrap_or_default(); }",
+        "while let Some(input) = options.next() { input.unwrap_or_default(); }",
+        "match opts { Some(input) => input.unwrap_or_default(), _ => Vec::new() };",
+        "fn other(input: Option<_>) { input.unwrap_or_default(); }",
+        "let (input, _) = opts; input.unwrap_or_default();",
+        "let _: () = { let value = fs::read(path); }; let value = opts.data; value.unwrap_or_default();",
+    ] {
+        let violations = lint(&format!("let input = fs::read(path); {body}"));
+        assert!(violations.is_empty(), "{body} {violations:?}");
+    }
+}

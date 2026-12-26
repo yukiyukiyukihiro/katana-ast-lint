@@ -12,7 +12,7 @@ pub(in crate::rules) const RULES: [RuleDefinition; 16] = [
         id: "comment-style",
         category: RuleCategory::Coding,
         default_severity: Severity::Error,
-        hint: "Use `//` for internal comments and `///` for documentation.",
+        hint: "Use `/* WHY: ... */` for rationale and `///` for documentation.",
         implementation: RuleImplementation::RustFile(CommentStyleOps::lint_with_config),
         default_threshold: None,
     },

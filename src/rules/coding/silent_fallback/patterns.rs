@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use syn::{Expr, Pat, Stmt};
 
 pub(super) fn result_pattern(pat: &Pat, variant: &str) -> bool {
+    /* WHY: syn 3 は条件付きの分岐を Pat::Guard で包むため、直接のタプルパターンだけを扱う。 */
     matches!(pat, Pat::TupleStruct(tuple)
         if tuple.path.segments.last().is_some_and(|seg| seg.ident == variant)
             && (variant == "Ok" || matches!(tuple.elems.first(), Some(Pat::Wild(_) | Pat::Rest(_) | Pat::Ident(_)))))

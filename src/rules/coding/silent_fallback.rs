@@ -7,6 +7,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, Pat};
 
+mod bindings;
 mod patterns;
 use patterns::{default_value, fallible_call, result_pattern};
 
@@ -55,16 +56,40 @@ impl FailureVisitor<'_> {
 }
 
 impl<'ast> Visit<'ast> for FailureVisitor<'_> {
-    fn visit_block(&mut self, block: &'ast syn::Block) {
+    fn visit_item(&mut self, item: &'ast syn::Item) {
         let outer = std::mem::take(&mut self.bindings);
-        visit::visit_block(self, block);
+        visit::visit_item(self, item);
         self.bindings = outer;
     }
 
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        self.scoped(|visitor| visit::visit_block(visitor, block));
+    }
+
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
-        let outer = std::mem::take(&mut self.bindings);
-        visit::visit_expr_closure(self, closure);
-        self.bindings = outer;
+        self.scoped(|visitor| {
+            for input in &closure.inputs {
+                visitor.shadow(input);
+            }
+            visit::visit_expr_closure(visitor, closure);
+        });
+    }
+
+    fn visit_expr_let(&mut self, node: &'ast syn::ExprLet) {
+        visit::visit_expr_let(self, node);
+        self.shadow(&node.pat);
+    }
+
+    fn visit_expr_while(&mut self, node: &'ast syn::ExprWhile) {
+        self.scoped(|visitor| visit::visit_expr_while(visitor, node));
+    }
+
+    fn visit_expr_for_loop(&mut self, node: &'ast syn::ExprForLoop) {
+        self.visit_expr(&node.expr);
+        self.scoped(|visitor| {
+            visitor.shadow(&node.pat);
+            visitor.visit_block(&node.body);
+        });
     }
 
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
@@ -82,12 +107,7 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
             .init
             .as_ref()
             .is_some_and(|init| fallible_call(&init.expr, &self.bindings));
-        if let Pat::Ident(binding) = &node.pat {
-            self.bindings.remove(&binding.ident);
-            if fallible && binding.mutability.is_none() {
-                self.bindings.insert(binding.ident.clone());
-            }
-        }
+        self.bind(&node.pat, fallible);
         if let Some(init) = &node.init {
             let discarded = matches!(node.pat, Pat::Wild(_)) && fallible;
             let swallowed = result_pattern(&node.pat, "Ok")
@@ -105,13 +125,22 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
         if result_pattern(&arm.pat, "Err") && default_value(&arm.body) {
             self.report(arm.pat.span());
         }
-        visit::visit_arm(self, arm);
+        self.scoped(|visitor| {
+            visitor.shadow(&arm.pat);
+            visit::visit_arm(visitor, arm);
+        });
     }
 
     fn visit_expr_if(&mut self, node: &'ast syn::ExprIf) {
         if patterns::silent_branch(node) {
             self.report(node.span());
         }
-        visit::visit_expr_if(self, node);
+        self.scoped(|visitor| {
+            visitor.visit_expr(&node.cond);
+            visitor.visit_block(&node.then_branch);
+        });
+        if let Some((_, other)) = &node.else_branch {
+            self.visit_expr(other);
+        }
     }
 }
