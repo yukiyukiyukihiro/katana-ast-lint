@@ -12,6 +12,7 @@ categories = ["development-tools"]
 include = [
     "Cargo.toml",
     "Cargo.lock",
+    "kal.json",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
@@ -32,7 +33,6 @@ path = "src/bin/kal.rs"
 
 [dependencies]
 ignore = "0.4.35"
-once_cell = "1.21.4"
 proc-macro2 = { version = "1.0.109", features = ["span-locations"] }
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }

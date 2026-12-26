@@ -1,11 +1,12 @@
 use crate::Violation;
 use crate::utils::{LinterParserOps, ViolationReporterOps};
-use once_cell::sync::Lazy;
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::LazyLock;
 
-static EMOJI_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"\p{Emoji_Presentation}").unwrap());
+static EMOJI_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\p{Emoji_Presentation}").unwrap());
 
 struct LocaleException {
     key: &'static str,

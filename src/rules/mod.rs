@@ -1,7 +1,7 @@
 use crate::Violation;
 use crate::config::{RuleConfig, Severity};
-use once_cell::sync::Lazy;
 use std::path::Path;
+use std::sync::LazyLock;
 
 pub mod coding;
 pub mod i18n;
@@ -84,8 +84,8 @@ impl RuleDefinition {
     }
 }
 
-pub static RULE_CATALOG: Lazy<Vec<RuleDefinition>> =
-    Lazy::new(|| {
+pub static RULE_CATALOG: LazyLock<Vec<RuleDefinition>> =
+    LazyLock::new(|| {
         coding::catalog::RULES.into_iter().chain([
         /* WHY: Structure rules category. */
         RuleDefinition {

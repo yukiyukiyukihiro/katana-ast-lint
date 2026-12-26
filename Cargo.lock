@@ -125,7 +125,6 @@ name = "katana-ast-lint"
 version = "0.7.0"
 dependencies = [
  "ignore",
- "once_cell",
  "proc-macro2",
  "regex",
  "serde",
