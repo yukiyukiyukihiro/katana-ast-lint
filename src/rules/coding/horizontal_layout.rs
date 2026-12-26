@@ -15,13 +15,16 @@ impl HorizontalLayoutOps {
         syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        Self::lint_scoped(path, path, syntax)
+        crate::utils::LinterParserOps::with_source(path, |text| {
+            Self::lint_scoped(path, path, syntax, text)
+        })
     }
 
     pub(crate) fn lint_scoped(
         path: &Path,
         scoped_path: &Path,
         syntax: &syn::File,
+        source: &str,
     ) -> Vec<Violation> {
         /* WHY: Allow ui.horizontal() inside AlignCenter — that is the canonical seam that
         wraps egui. All other callers must go through AlignCenter, so egui internals
@@ -34,7 +37,6 @@ impl HorizontalLayoutOps {
             return Vec::new();
         }
 
-        let source = std::fs::read_to_string(path).unwrap_or_default();
         let lines: Vec<&str> = source.lines().collect();
 
         let mut visitor = HorizontalLayoutVisitor {

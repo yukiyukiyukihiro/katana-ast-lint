@@ -4,43 +4,29 @@ use std::path::{Path, PathBuf};
 pub struct AstLinterOps;
 
 impl AstLinterOps {
-    fn find_config_file(target_dirs: &[PathBuf]) -> Option<PathBuf> {
-        match std::env::var("KAL_CONFIG_PATH") {
-            Ok(env_path) => {
-                let path = PathBuf::from(env_path);
-                path.exists().then_some(path)
-            }
-            Err(_) => Self::find_implicit_config(target_dirs),
+    fn find_config_file(target_dirs: &[PathBuf]) -> Result<Option<PathBuf>, KalRunError> {
+        if let Some(path) = std::env::var_os("KAL_CONFIG_PATH") {
+            return Ok(Some(PathBuf::from(path)));
         }
-    }
-
-    fn find_implicit_config(target_dirs: &[PathBuf]) -> Option<PathBuf> {
         for target_dir in target_dirs {
-            if let Some(config_path) = Self::find_config_from(target_dir) {
-                return Some(config_path);
+            if let Some(path) = Self::find_config_from(target_dir)? {
+                return Ok(Some(path));
             }
         }
-
-        Self::find_config_from(&std::env::current_dir().ok()?)
+        let cwd = std::env::current_dir().map_err(|e| KalRunError::System(e.to_string()))?;
+        Self::find_config_from(&cwd)
     }
 
-    fn find_config_from(start: &Path) -> Option<PathBuf> {
-        let mut curr = if start.is_file() {
-            start.parent()?.to_path_buf()
-        } else {
-            start.to_path_buf()
-        };
-
-        loop {
-            let config = curr.join("kal.json");
-            if config.exists() {
-                return Some(config);
-            }
-            if !curr.pop() {
-                break;
+    fn find_config_from(start: &Path) -> Result<Option<PathBuf>, KalRunError> {
+        for dir in start.ancestors().skip(usize::from(start.is_file())) {
+            let config = dir.join("kal.json");
+            if config.try_exists().map_err(|e| {
+                KalRunError::System(format!("Cannot inspect {}: {e}", config.display()))
+            })? {
+                return Ok(Some(config));
             }
         }
-        None
+        Ok(None)
     }
 
     pub(crate) fn load_config(target_dirs: &[PathBuf]) -> config::KalConfig {
@@ -50,7 +36,7 @@ impl AstLinterOps {
     pub(crate) fn try_load_config(
         target_dirs: &[PathBuf],
     ) -> Result<config::KalConfig, KalRunError> {
-        match Self::find_config_file(target_dirs) {
+        match Self::find_config_file(target_dirs)? {
             Some(config_path) => config::KalConfig::load_from_path(&config_path).map_err(|e| {
                 KalRunError::Configuration(format!(
                     "Invalid KAL configuration at {}: {}",
@@ -111,8 +97,9 @@ impl AstLinterOps {
         for root in config.rule_roots(&rule_config, target_dirs) {
             sources.lint_directory(
                 root,
+                rule_name,
                 &rule_config,
-                |path, _, syntax, config| lint_fn(path, syntax, config),
+                |path, _, input, config| lint_fn(path, &input.syntax, config),
                 &mut all_violations,
             );
         }

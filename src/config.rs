@@ -20,7 +20,6 @@ pub struct RuleConfig {
     pub severity: Option<Severity>,
     pub threshold: Option<usize>,
     pub reason: Option<String>,
-    pub expires_at: Option<String>,
     #[serde(default)]
     pub allow: Vec<AllowEntry>,
     #[serde(default)]
@@ -28,6 +27,13 @@ pub struct RuleConfig {
 }
 
 impl RuleConfig {
+    pub(crate) fn is_strict(rule_name: &str) -> bool {
+        matches!(
+            rule_name,
+            "file-length" | "nesting-depth" | "silent-fallback"
+        )
+    }
+
     pub fn default_for_rule(rule_name: &str) -> Self {
         /* WHY: Default-disabled rules are those that are not standard for all repositories. */
         let enabled = !(rule_name == "i18n" || rule_name == "icon" || rule_name == "locales");
@@ -37,7 +43,6 @@ impl RuleConfig {
             severity: Some(Severity::Error),
             threshold: None,
             reason: None,
-            expires_at: None,
             allow: Vec::new(),
             inputs: Vec::new(),
         }
@@ -51,7 +56,6 @@ impl Default for RuleConfig {
             severity: Some(Severity::Error),
             threshold: None,
             reason: None,
-            expires_at: None,
             allow: Vec::new(),
             inputs: Vec::new(),
         }
@@ -72,7 +76,6 @@ pub enum Severity {
 pub struct AllowEntry {
     pub path: PathBuf,
     pub reason: String,
-    pub expires_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -100,10 +103,15 @@ impl KalConfig {
     }
 
     pub(crate) fn rule_config(&self, rule_name: &str) -> RuleConfig {
-        self.rules
+        let mut effective = self
+            .rules
             .get(rule_name)
             .cloned()
-            .unwrap_or_else(|| RuleConfig::default_for_rule(rule_name))
+            .unwrap_or_else(|| RuleConfig::default_for_rule(rule_name));
+        if RuleConfig::is_strict(rule_name) {
+            effective.severity = Some(Severity::Error);
+        }
+        effective
     }
 
     pub(crate) fn rule_roots<'a>(

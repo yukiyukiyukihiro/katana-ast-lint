@@ -33,18 +33,17 @@ impl LocaleAuditOps {
     /// `section.key` or just the leaf name (e.g. `key`).
     pub fn lint_unused_keys(workspace_root: &Path, locale_dir: &Path) -> Vec<Violation> {
         let en_path = locale_dir.join("en.json");
-        let Ok(en_json) = LinterJsonOps::parse_json_file(&en_path) else {
-            return Vec::new();
+        let en_json = match LinterJsonOps::parse_json_file(&en_path) {
+            Ok(value) => value,
+            Err(errors) => return errors,
         };
         let mut leaves = BTreeMap::new();
         LinterJsonOps::collect_json_values(&en_json, None, &mut leaves);
 
-        let corpus =
-            LinterFileOps::collect_files_by_extension(&workspace_root.join("crates"), "rs")
-                .iter()
-                .filter_map(|path| std::fs::read_to_string(path).ok())
-                .collect::<Vec<_>>()
-                .join("\n");
+        let corpus = match Self::rust_corpus(&workspace_root.join("crates")) {
+            Ok(text) => text,
+            Err(errors) => return errors,
+        };
 
         leaves
             .keys()
@@ -61,6 +60,17 @@ impl LocaleAuditOps {
             .collect()
     }
 
+    fn rust_corpus(root: &Path) -> Result<String, Vec<Violation>> {
+        let files = LinterFileOps::try_collect_files(root, "rs")
+            .map_err(|message| vec![Violation::err(root.to_owned(), 0, 0, message)])?;
+        let mut corpus = String::new();
+        for path in files {
+            corpus.push_str(&crate::utils::LinterParserOps::read_source(&path)?);
+            corpus.push('\n');
+        }
+        Ok(corpus)
+    }
+
     fn is_referenced(key: &str, corpus: &str) -> bool {
         /* WHY: Rust コードは翻訳キーの全体、末尾2要素、末尾1要素を参照できる。 */
         let section_leaf = key
@@ -75,8 +85,9 @@ impl LocaleAuditOps {
     ///
     /// Detects strings shared across top-level sections in a locale file.
     pub fn lint_duplicate_values_within_file(locale_file: &Path) -> Vec<Violation> {
-        let Ok(json) = LinterJsonOps::parse_json_file(locale_file) else {
-            return Vec::new();
+        let json = match LinterJsonOps::parse_json_file(locale_file) {
+            Ok(value) => value,
+            Err(errors) => return errors,
         };
         let mut leaves = BTreeMap::new();
         LinterJsonOps::collect_json_values(&json, None, &mut leaves);

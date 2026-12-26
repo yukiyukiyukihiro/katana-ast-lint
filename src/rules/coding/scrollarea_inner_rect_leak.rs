@@ -15,7 +15,10 @@ impl ScrollAreaInnerRectLeakOps {
         syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        let source = std::fs::read_to_string(path).unwrap_or_default();
+        LinterParserOps::with_source(path, |text| Self::check(path, syntax, text))
+    }
+
+    pub(crate) fn check(path: &Path, syntax: &syn::File, source: &str) -> Vec<Violation> {
         let lines: Vec<&str> = source.lines().collect();
 
         let mut visitor = ScrollAreaInnerRectLeakVisitor {
@@ -83,18 +86,18 @@ mod tests {
 
     #[test]
     fn detects_inner_rect_to_rect_assignment() {
-        let syntax = syn::parse_file(
-            r#"
+        let text = r#"
             fn demo(scroll_output: egui::scroll_area::ScrollAreaOutput<egui::Response>) {
                 let mut out_res = scroll_output.inner;
                 out_res.rect = scroll_output.inner_rect;
             }
-            "#,
-        )
-        .expect("test source should parse");
+            "#;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), text).unwrap();
+        let syntax = syn::parse_file(text).expect("test source should parse");
 
         let violations = ScrollAreaInnerRectLeakOps::lint_with_config(
-            Path::new("/tmp/demo.rs"),
+            file.path(),
             &syntax,
             &crate::config::RuleConfig::default(),
         );

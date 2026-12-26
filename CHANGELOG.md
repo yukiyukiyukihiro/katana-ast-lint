@@ -1,8 +1,11 @@
 # Changelog
 
-## v0.6.1
+## v0.7.0
 
-- Update proc-macro2 to 1.0.109 and refresh compatible transitive dependencies. The library API and CLI are unchanged.
+- Count test files and inline tests toward the 200-line limit. Enforce three levels of nesting. Both checks and the new Rust `silent-fallback` check report errors.
+- Remove `expires_at` from `RuleConfig` and `AllowEntry` and drop chrono. Remove those fields from Rust initializers and configurations. The public Rust file collector now includes test files.
+- Report missing configuration overrides, input discovery errors, unreadable sources and invalid locale data. Share a single source snapshot across built-in checks.
+- Update proc-macro2 to 1.0.109 and refresh compatible transitive dependencies.
 - Use Node.js 26 for npm-based OpenSpec validation. Update OpenSpec, the pinned install action and the verified Windows just archive. Use the current GitHub repository in package metadata and release checks.
 
 ## v0.6.0

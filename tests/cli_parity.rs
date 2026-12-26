@@ -160,3 +160,17 @@ fn cli_check_reports_configured_function_length() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stdout).contains("Rule: function-length"));
 }
+
+#[test]
+fn missing_explicit_config_does_not_use_workspace_defaults() {
+    let dir = tempdir().unwrap();
+    write_minimal_workspace(dir.path(), "missing-config", "fn main() {}");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kal"))
+        .current_dir(dir.path())
+        .env("KAL_CONFIG_PATH", "nonexistent-kal.json")
+        .arg("check")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("nonexistent-kal.json"));
+}

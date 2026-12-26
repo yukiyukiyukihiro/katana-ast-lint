@@ -16,13 +16,16 @@ impl TypeSeparationOps {
         syntax: &syn::File,
         _config: &crate::config::RuleConfig,
     ) -> Vec<Violation> {
-        Self::lint_scoped(path, None, syntax)
+        crate::utils::LinterParserOps::with_source(path, |text| {
+            Self::lint_scoped(path, None, syntax, text)
+        })
     }
 
     pub(crate) fn lint_scoped(
         path: &Path,
         scoped_path: Option<&Path>,
         syntax: &syn::File,
+        source: &str,
     ) -> Vec<Violation> {
         let mut violations = Vec::new();
         let path_str = scoped_path
@@ -33,9 +36,6 @@ impl TypeSeparationOps {
         if path_str.contains("/tests/") || path_str.ends_with("tests.rs") {
             return violations;
         }
-        let Ok(source) = std::fs::read_to_string(path) else {
-            return violations;
-        };
         let num_lines = source.lines().count();
         if Self::is_whitelisted_type_file(&path_str, workspace)
             || num_lines <= MAX_LENGTH_FOR_MIXED_FILE
@@ -96,8 +96,10 @@ impl TypeSeparationOps {
         let report_path = if workspace {
             path
         } else {
-            path.strip_prefix(std::env::current_dir().unwrap_or_default())
-                .unwrap_or(path)
+            match std::env::current_dir() {
+                Ok(root) => path.strip_prefix(root).unwrap_or(path),
+                Err(error) => return Violation::err(path.to_owned(), line, 1, error.to_string()),
+            }
         };
         Violation::err(
             report_path.to_path_buf(),

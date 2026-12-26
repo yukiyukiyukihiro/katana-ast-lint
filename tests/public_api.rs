@@ -17,6 +17,7 @@ fn all_public_rules_are_registered_in_catalog() {
         "comment-style",
         "conditional-frame",
         "error-first",
+        "silent-fallback",
         "frame-stroke",
         "horizontal-layout",
         "icon-button-fill",

@@ -71,11 +71,11 @@ To use the CLI, install it via `cargo`:
 cargo install katana-ast-lint
 ~~~
 
-Use a path dependency while developing sibling repositories locally:
+Pin the published version when releasing a consumer repository.
 
 ~~~toml
 [dev-dependencies]
-katana-ast-lint = { path = "../katana-ast-lint" }
+katana-ast-lint = "=0.7.0"
 ~~~
 
 ## CLI Usage
@@ -137,13 +137,14 @@ just/quality.just
 ~~~
 
 The `kal.json` file in the repository root allows you to configure source roots,
-rule severities, optional rule enablement, and repository-specific inputs. Keep
-standard thresholds out of downstream config unless the repository intentionally
-deviates from KAL defaults.
+rule severities, optional rule enablement, and repository-specific inputs. Include test
+and helper directories among the source roots. File length (200 physical lines),
+nesting depth (three levels) and silent error handling are blocking checks.
+Thresholds may only be tightened.
 
 ~~~json
 {
-  "source_roots": ["src"],
+  "source_roots": ["src", "tests"],
   "rules": {
     "i18n": { "enabled": true },
     "locales": {

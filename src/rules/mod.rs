@@ -12,7 +12,7 @@ pub use coding::{
     CommentStyleOps, ConditionalFrameOps, ErrorFirstOps, FrameStrokeOps, HorizontalLayoutOps,
     IconButtonFillOps, LazyCodeOps, MagicNumberOps, MarkdownSandboxOps, MinRectSizingOps,
     PerformanceOps, ProcessCommandOps, ProhibitedAttributesOps, ProhibitedTypesOps,
-    ScrollAreaInnerRectLeakOps,
+    ScrollAreaInnerRectLeakOps, SilentFallbackOps,
 };
 
 pub use i18n::{I18nOps, IconOps};
@@ -58,17 +58,25 @@ impl RuleDefinition {
         lint: LintFn,
         path: &Path,
         scoped_path: Option<&Path>,
-        syntax: &syn::File,
+        input: &crate::utils::RustInput,
         config: &RuleConfig,
     ) -> Vec<Violation> {
+        let syntax = &input.syntax;
+        let source = input.source.as_str();
         let policy_path = scoped_path.unwrap_or(path);
         match self.id {
-            "file-length" => FileLengthOps::lint_scoped(path, policy_path, syntax, config),
-            "type-separation" => TypeSeparationOps::lint_scoped(path, scoped_path, syntax),
-            "min-rect-sizing" => MinRectSizingOps::lint_scoped(path, policy_path, syntax),
+            "file-length" => FileLengthOps::check(path, source, config),
+            "comment-style" => CommentStyleOps::check(path, source),
+            "scrollarea-inner-rect-leak" => ScrollAreaInnerRectLeakOps::check(path, syntax, source),
+            "type-separation" => TypeSeparationOps::lint_scoped(path, scoped_path, syntax, source),
+            "min-rect-sizing" => MinRectSizingOps::lint_scoped(path, policy_path, syntax, source),
             "frame-stroke" => FrameStrokeOps::lint_scoped(path, policy_path, syntax),
-            "horizontal-layout" => HorizontalLayoutOps::lint_scoped(path, policy_path, syntax),
-            "conditional-frame" => ConditionalFrameOps::lint_scoped(path, policy_path, syntax),
+            "horizontal-layout" => {
+                HorizontalLayoutOps::lint_scoped(path, policy_path, syntax, source)
+            }
+            "conditional-frame" => {
+                ConditionalFrameOps::lint_scoped(path, policy_path, syntax, source)
+            }
             "icon-button-fill" => IconButtonFillOps::lint_scoped(path, policy_path, syntax),
             "process-command" => ProcessCommandOps::lint_scoped(path, policy_path, syntax),
             _ => lint(path, syntax, config),
@@ -86,7 +94,7 @@ pub static RULE_CATALOG: Lazy<Vec<RuleDefinition>> =
             default_severity: Severity::Error,
             hint: "Split files that exceed the responsibility boundary.",
             implementation: RuleImplementation::RustFile(FileLengthOps::lint_with_config),
-            default_threshold: None,
+            default_threshold: Some(FileLengthOps::LIMIT),
         },
         RuleDefinition {
             id: "function-length",

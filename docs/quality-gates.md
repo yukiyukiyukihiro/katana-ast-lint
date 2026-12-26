@@ -18,9 +18,9 @@ Use Node.js 26 and npx for OpenSpec validation locally and in CI.
 
 `just ast-lint` protects invariants that normal compiler checks do not cover. Consumer repositories can choose between the one-line runner API or the `kal` CLI.
 
-- `file-length` counts physical lines and excludes the lines occupied solely by
-  `#[cfg(test)]` modules. Production lines before and after test modules count
-  toward the limit.
+- `file-length` counts all physical lines, including test modules, blank lines and comments. The maximum is 200 lines.
+- `silent-fallback` flags discarded Rust I/O, parsing and panic results and silent branches that turn errors into empty or successful values. It inspects syntax, so indirect calls and aliases still require review.
+- The runner reads source text and its AST together. Discovery, read and parse errors fail the check.
 - `function-length` measures the line difference between the opening and closing
   braces of free functions and impl methods. It reports the function name when
   the difference exceeds the configured limit.
@@ -48,7 +48,7 @@ kal check
 For CI stability, it is recommended to pin the version:
 
 ```bash
-cargo install katana-ast-lint --version 0.6.0 --locked
+cargo install katana-ast-lint --version 0.7.0 --locked
 ```
 
 Or run it as a repository-local tool:
@@ -67,14 +67,18 @@ The standard rule set includes:
 
 - source code must not contain lazy macros such as `todo!`, `unimplemented!`, or `dbg!`
 - `#[allow(dead_code)]` must not be used as a cleanup substitute
-- production source files must stay within the 200-line responsibility boundary
-- Rust test module files such as `*_tests.rs` may use the 300-line test boundary
+- Rust source, test and helper files must stay within 200 physical lines
 - function bodies must stay within 30 lines
 - nesting depth must stay within 3 levels
 - public types must stay separated from large implementation files
 - i18n and icon consistency rules
 
 ## Configuration
+
+File length, nesting depth and silent error handling are blocking checks. A lower threshold can make the first two stricter. A higher setting cannot raise the 200-line or three-level maximum. Include both production and test roots in the inputs. These three rules include Rust files in `tests/` under the selected roots.
+
+Remove obsolete `expires_at` keys from rules and allow entries. Unknown fields are rejected. Fix the underlying violation before removing an old relaxation.
+
 
 Customized behavior belongs in `kal.json` in the workspace root. See `src/config.rs` for the full schema.
 

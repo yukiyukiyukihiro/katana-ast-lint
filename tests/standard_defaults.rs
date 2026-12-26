@@ -67,7 +67,7 @@ fn config_with_only_file_length(source_root: &Path) -> KalConfig {
 fn catalog_structure_defaults_match_katana_baseline() {
     assert_eq!(catalog_rule("function-length").default_threshold, Some(30));
     assert_eq!(catalog_rule("nesting-depth").default_threshold, Some(3));
-    assert_eq!(catalog_rule("file-length").default_threshold, None);
+    assert_eq!(catalog_rule("file-length").default_threshold, Some(200));
 }
 
 #[test]
@@ -83,12 +83,37 @@ fn standard_file_length_keeps_source_boundary_at_200_lines() {
 }
 
 #[test]
-fn standard_file_length_allows_300_line_test_modules_without_threshold_config() {
+fn file_length_applies_the_same_boundary_to_all_test_paths() {
     let project = TempRustProject::new();
-    project.write_rs("large_tests.rs", 300);
+    let paths = [
+        "tests.rs",
+        "large_tests.rs",
+        "tests/integration.rs",
+        "tests/helpers/mod.rs",
+    ];
     let linter = KatanaAstLint::with_config(config_with_only_file_length(&project.src()));
-
+    for name in paths {
+        project.write_rs(name, 200);
+    }
+    assert!(linter.violations().is_empty());
+    for name in paths {
+        project.write_rs(name, 201);
+    }
     let violations = linter.violations();
+    assert_eq!(violations.len(), paths.len());
+    for name in paths {
+        assert!(
+            violations
+                .iter()
+                .any(|v| v.file.ends_with(name) && v.message.contains("current: 201"))
+        );
+    }
+}
 
-    assert!(violations.is_empty());
+#[test]
+fn missing_source_root_is_not_a_clean_run() {
+    let project = TempRustProject::new();
+    let missing = project.src().join("missing");
+    let linter = KatanaAstLint::with_config(config_with_only_file_length(&missing));
+    assert!(linter.try_assert_clean().is_err());
 }
