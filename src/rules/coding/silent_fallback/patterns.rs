@@ -75,7 +75,7 @@ pub(super) fn drops_errors(call: &syn::ExprMethodCall) -> bool {
         && parts.next().is_some_and(|p| p.ident == "Result")
 }
 
-pub(super) fn silent_branch(node: &syn::ExprIf) -> bool {
+pub(super) fn silent_branch(node: &syn::ExprIf, observed: bool) -> bool {
     let discards_then = match node.cond.as_ref() {
         Expr::Let(cond) if result_pattern(&cond.pat, "Err") => true,
         Expr::Let(cond) if result_pattern(&cond.pat, "Ok") => false,
@@ -85,10 +85,11 @@ pub(super) fn silent_branch(node: &syn::ExprIf) -> bool {
     };
     if discards_then {
         silent_block(&node.then_branch)
+            && (!observed || super::propagation::block_exits(&node.then_branch))
     } else {
-        node.else_branch
-            .as_ref()
-            .is_some_and(|(_, branch)| default_value(branch))
+        node.else_branch.as_ref().is_some_and(|(_, branch)| {
+            default_value(branch) && (!observed || super::propagation::exits(branch))
+        })
     }
 }
 

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use syn::visit::{self, Visit};
 use syn::{Ident, Pat};
 
-struct Shadowed<'a>(&'a mut HashSet<Ident>);
+pub(super) struct Shadowed<'a>(pub(super) &'a mut HashSet<Ident>);
 
 impl<'ast> Visit<'ast> for Shadowed<'_> {
     fn visit_pat_ident(&mut self, pat: &'ast syn::PatIdent) {

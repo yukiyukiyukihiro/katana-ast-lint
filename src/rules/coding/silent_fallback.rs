@@ -9,6 +9,7 @@ use syn::{Expr, Pat};
 
 mod bindings;
 mod patterns;
+mod propagation;
 use patterns::{default_value, fallible_call, result_pattern};
 
 pub struct SilentFallbackOps;
@@ -23,6 +24,7 @@ impl SilentFallbackOps {
             path,
             violations: Vec::new(),
             bindings: HashSet::new(),
+            propagated: HashSet::new(),
         };
         visitor.visit_file(syntax);
         visitor.violations
@@ -33,6 +35,7 @@ struct FailureVisitor<'a> {
     path: &'a Path,
     violations: Vec<Violation>,
     bindings: HashSet<syn::Ident>,
+    propagated: HashSet<syn::Ident>,
 }
 
 impl FailureVisitor<'_> {
@@ -63,16 +66,26 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
     }
 
     fn visit_block(&mut self, block: &'ast syn::Block) {
-        self.scoped(|visitor| visit::visit_block(visitor, block));
+        let outer = std::mem::take(&mut self.propagated);
+        self.scoped(|visitor| {
+            let later = propagation::after_each_statement(block);
+            for (stmt, names) in block.stmts.iter().zip(later.into_iter().rev()) {
+                visitor.propagated = names;
+                visitor.visit_stmt(stmt);
+            }
+        });
+        self.propagated = outer;
     }
 
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
+        let outer = std::mem::take(&mut self.propagated);
         self.scoped(|visitor| {
             for input in &closure.inputs {
                 visitor.shadow(input);
             }
             visit::visit_expr_closure(visitor, closure);
         });
+        self.propagated = outer;
     }
 
     fn visit_expr_let(&mut self, node: &'ast syn::ExprLet) {
@@ -121,10 +134,20 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
         }
     }
 
-    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-        if result_pattern(&arm.pat, "Err") && default_value(&arm.body) {
-            self.report(arm.pat.span());
+    fn visit_expr_match(&mut self, node: &'ast syn::ExprMatch) {
+        let observed = propagation::observes(&node.expr, &self.propagated);
+        for arm in &node.arms {
+            if result_pattern(&arm.pat, "Err")
+                && default_value(&arm.body)
+                && (!observed || propagation::exits(&arm.body))
+            {
+                self.report(arm.pat.span());
+            }
         }
+        visit::visit_expr_match(self, node);
+    }
+
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
         self.scoped(|visitor| {
             visitor.shadow(&arm.pat);
             visit::visit_arm(visitor, arm);
@@ -132,7 +155,7 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
     }
 
     fn visit_expr_if(&mut self, node: &'ast syn::ExprIf) {
-        if patterns::silent_branch(node) {
+        if patterns::silent_branch(node, propagation::observes(&node.cond, &self.propagated)) {
             self.report(node.span());
         }
         self.scoped(|visitor| {

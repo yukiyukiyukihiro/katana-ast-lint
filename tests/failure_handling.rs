@@ -122,3 +122,28 @@ fn distinguishes_pattern_bindings_from_captured_results() {
         assert!(violations.is_empty(), "{body} {violations:?}");
     }
 }
+
+#[test]
+fn diagnostics_do_not_consume_a_result_that_is_propagated() {
+    for body in [
+        "let status = match &result { Ok(_) => \"ok\", Err(_) => \"failed\" }; log(status); let data = result?;",
+        "let ok = match result.as_ref() { Ok(_) => true, Err(_) => false }; log(ok); result.map_err(convert)?;",
+        "let ok = if result.is_err() { false } else { true }; log(ok); return result;",
+        "let msg = if let Err(_) = &result { \"bad\" } else { \"ok\" }; log(msg); result",
+    ] {
+        assert!(lint(body).is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn borrowing_cannot_hide_an_early_return_or_a_lost_error() {
+    for body in [
+        "match &result { Err(_) => return Ok(()), Ok(_) => () }; result?;",
+        "if result.is_err() { return Ok(()); } result?;",
+        "match &result { Ok(v) => v.clone(), Err(_) => Vec::new() }",
+        "let a = match &result { Ok(v) => v.clone(), Err(_) => Vec::new() }; let result = other(); result?;",
+        "match &fs::read(path) { Ok(v) => v.clone(), Err(_) => Vec::new() }",
+    ] {
+        assert_eq!(lint(body).len(), 1, "{body}");
+    }
+}
