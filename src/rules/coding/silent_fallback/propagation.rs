@@ -1,4 +1,5 @@
 use super::bindings::Shadowed;
+use super::patterns::preserves_error;
 use std::collections::HashSet;
 use syn::visit::Visit;
 use syn::{Expr, Ident, Pat, Stmt};
@@ -82,7 +83,7 @@ fn variable(expr: &Expr) -> Option<&Ident> {
         Expr::Path(path) => path.path.get_ident(),
         Expr::Paren(inner) => variable(&inner.expr),
         Expr::Try(inner) => variable(&inner.expr),
-        Expr::MethodCall(call) if call.method == "map_err" => variable(&call.receiver),
+        Expr::MethodCall(call) if preserves_error(call) => variable(&call.receiver),
         _ => None,
     }
 }

@@ -49,6 +49,26 @@ const FALLIBLE_CALLS: &[&str] = &[
     "catch_unwind",
 ];
 
+/* WHY: 入力の Err を成功に変えない変換は、失敗の由来と返却先を同じ規則で追跡する。 */
+pub(super) fn preserves_error(call: &syn::ExprMethodCall) -> bool {
+    matches!(
+        call.method.to_string().as_str(),
+        "map"
+            | "map_err"
+            | "inspect"
+            | "inspect_err"
+            | "and_then"
+            | "and"
+            | "as_ref"
+            | "as_mut"
+            | "as_deref"
+            | "as_deref_mut"
+            | "copied"
+            | "cloned"
+            | "flatten"
+    )
+}
+
 pub(super) fn fallible_call(expr: &Expr, bindings: &HashSet<syn::Ident>) -> bool {
     match expr {
         Expr::Call(call) => named_call(call, FALLIBLE_CALLS),
@@ -64,9 +84,7 @@ pub(super) fn fallible_call(expr: &Expr, bindings: &HashSet<syn::Ident>) -> bool
         {
             true
         }
-        Expr::MethodCall(call) if call.method == "map_err" || call.method == "map" => {
-            fallible_call(&call.receiver, bindings)
-        }
+        Expr::MethodCall(call) if preserves_error(call) => fallible_call(&call.receiver, bindings),
         Expr::Paren(inner) => fallible_call(&inner.expr, bindings),
         Expr::Await(inner) => fallible_call(&inner.base, bindings),
         _ => false,

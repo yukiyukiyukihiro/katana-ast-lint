@@ -12,7 +12,7 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
             Expr::Block(_) | Expr::If(_) | Expr::Match(_) | Expr::Paren(_) | Expr::Group(_) => {
                 outer
             }
-            Expr::MethodCall(call) if call.method == "map_err" => outer,
+            Expr::MethodCall(call) if patterns::preserves_error(call) => outer,
             _ => false,
         };
         visit::visit_expr(self, node);
@@ -80,7 +80,16 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
         {
             self.report(node.method.span());
         }
-        visit::visit_expr_method_call(self, node);
+        if !self.forward {
+            visit::visit_expr_method_call(self, node);
+            return;
+        }
+        self.visit_expr(&node.receiver);
+        self.forward = false;
+        for argument in &node.args {
+            self.visit_expr(argument);
+        }
+        self.forward = true;
     }
 
     fn visit_local(&mut self, node: &'ast syn::Local) {

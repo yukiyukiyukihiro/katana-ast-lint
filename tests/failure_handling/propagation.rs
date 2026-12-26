@@ -145,3 +145,34 @@ fn a_block_tail_is_only_forwarded_when_its_value_is_propagated() {
         assert_eq!(lint(&source).len(), expected, "{context}");
     }
 }
+
+#[test]
+fn error_preserving_methods_keep_the_source_result() {
+    let read = "let result = fs::read(path);";
+    let observe =
+        r#"let status = match &result { Ok(_) => "ok", Err(_) => "failed" }; log(status);"#;
+    for method in [
+        "map(|bytes| bytes.len())",
+        "map_err(convert)",
+        "inspect(log)",
+        "inspect_err(report).map(convert)",
+        "and_then(parse)",
+        "as_ref().map(Vec::len)",
+        "as_deref().map_err(convert)",
+    ] {
+        for expr in [
+            format!("{observe} result.{method}"),
+            format!("{observe} return result.{method};"),
+            format!("{observe} result.{method}?;"),
+            format!("{{ {observe} result }}.{method}"),
+        ] {
+            assert!(lint(&format!("{read} {expr}")).is_empty(), "{expr}");
+        }
+        let discarded = format!("{read} result.{method}.unwrap_or_default();");
+        assert_eq!(lint(&discarded).len(), 1, "{discarded}");
+    }
+    for recovery in ["or_else(recover)", "or(Ok(vec![]))", "map_or(0, size)"] {
+        let body = format!("{read} {observe} result.{recovery}");
+        assert_eq!(lint(&body).len(), 1, "{body}");
+    }
+}
