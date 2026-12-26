@@ -5,6 +5,7 @@ use syn::visit::Visit;
 use syn::{Expr, Ident, Pat, Stmt};
 
 mod control_flow;
+mod evaluation;
 
 type Names = HashSet<Ident>;
 
@@ -14,6 +15,14 @@ pub(super) fn initializer_guarantees(
     inherited: Names,
     forward: bool,
 ) -> Vec<(Names, bool)> {
+    analyze_block(block, inherited, forward).0
+}
+
+fn analyze_block(
+    block: &syn::Block,
+    inherited: Names,
+    forward: bool,
+) -> (Vec<(Names, bool)>, Names) {
     let mut later = Names::new();
     let mut states = visible_bindings(block, inherited);
     for (i, (stmt, (names, consumed))) in block.stmts.iter().zip(&mut states).enumerate().rev() {
@@ -31,14 +40,14 @@ pub(super) fn initializer_guarantees(
         match stmt {
             Stmt::Local(local) => {
                 if let Some(init) = &local.init {
-                    record(&mut later, &init.expr, *consumed);
+                    evaluation::record(&mut later, &init.expr, *consumed);
                 }
             }
-            Stmt::Expr(expr, _) => record(&mut later, expr, *consumed),
+            Stmt::Expr(expr, _) => evaluation::record(&mut later, expr, *consumed),
             _ => {}
         }
     }
-    states
+    (states, later)
 }
 
 fn visible_bindings(block: &syn::Block, mut inherited: Names) -> Vec<(Names, bool)> {
@@ -62,26 +71,11 @@ fn is_forwarded(pat: &Pat, later: &Names) -> bool {
     }
 }
 
-fn record(later: &mut Names, expr: &Expr, tail: bool) {
-    let source = match expr {
-        Expr::Try(node) => &node.expr,
-        Expr::Return(ret) => {
-            later.clear();
-            let Some(value) = &ret.expr else { return };
-            value
-        }
-        _ if tail => expr,
-        _ => return,
-    };
-    if let Some(name) = variable(source) {
-        later.insert(name.clone());
-    }
-}
-
 fn variable(expr: &Expr) -> Option<&Ident> {
     match expr {
         Expr::Path(path) => path.path.get_ident(),
         Expr::Paren(inner) => variable(&inner.expr),
+        Expr::Group(inner) => variable(&inner.expr),
         Expr::Try(inner) => variable(&inner.expr),
         Expr::MethodCall(call) if preserves_error(call) => variable(&call.receiver),
         _ => None,

@@ -140,3 +140,6 @@ fn distinguishes_refutable_bindings_from_catch_all_patterns() {
         assert_eq!(lint(&body).len(), count, "{pat}");
     }
 }
+
+#[path = "failure_handling/evaluation.rs"]
+mod evaluation;

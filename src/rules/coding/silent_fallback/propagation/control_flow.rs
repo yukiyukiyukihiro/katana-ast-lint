@@ -4,12 +4,13 @@ use syn::{Expr, Stmt};
 
 pub(super) fn retain_guaranteed(stmt: &Stmt, later: &mut Names) {
     if !later.is_empty() {
-        Exits {
-            visible: later.clone(),
-            later,
-            loops: 0,
-        }
-        .visit_stmt(stmt);
+        Exits::new(later).visit_stmt(stmt);
+    }
+}
+
+pub(super) fn retain_expression(expr: &Expr, later: &mut Names) {
+    if !later.is_empty() {
+        Exits::new(later).visit_expr(expr);
     }
 }
 
@@ -19,7 +20,15 @@ struct Exits<'a> {
     loops: usize,
 }
 
-impl Exits<'_> {
+impl<'a> Exits<'a> {
+    fn new(later: &'a mut Names) -> Self {
+        Self {
+            visible: later.clone(),
+            later,
+            loops: 0,
+        }
+    }
+
     fn invalidate_assignment(&mut self, target: &Expr) {
         match target {
             Expr::Tuple(tuple) => {
