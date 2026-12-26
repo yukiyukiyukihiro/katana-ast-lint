@@ -1,4 +1,5 @@
 use super::FailureVisitor;
+use super::patterns::binding;
 use std::collections::HashSet;
 use syn::visit::{self, Visit};
 use syn::{Ident, Pat};
@@ -33,11 +34,7 @@ impl FailureVisitor<'_> {
 
     pub(super) fn bind(&mut self, pat: &Pat, fallible: bool) {
         self.shadow(pat);
-        let binding = match pat {
-            Pat::Type(typed) => typed.pat.as_ref(),
-            pat => pat,
-        };
-        if let Pat::Ident(name) = binding
+        if let Pat::Ident(name) = binding(pat)
             && fallible
             && name.mutability.is_none()
         {

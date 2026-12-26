@@ -1,5 +1,5 @@
 use super::bindings::Shadowed;
-use super::patterns::preserves_error;
+use super::patterns::{binding, preserves_error};
 use std::collections::HashSet;
 use syn::visit::Visit;
 use syn::{Expr, Ident, Pat, Stmt};
@@ -65,12 +65,7 @@ fn visible_bindings(block: &syn::Block, mut inherited: Names) -> Vec<(Names, boo
 }
 
 fn is_forwarded(pat: &Pat, later: &Names) -> bool {
-    match pat {
-        Pat::Ident(binding) => later.contains(&binding.ident),
-        Pat::Type(typed) => is_forwarded(&typed.pat, later),
-        Pat::Paren(group) => is_forwarded(&group.pat, later),
-        _ => false,
-    }
+    matches!(binding(pat), Pat::Ident(name) if later.contains(&name.ident))
 }
 
 fn variable(expr: &Expr) -> Option<&Ident> {

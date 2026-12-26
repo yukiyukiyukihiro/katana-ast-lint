@@ -105,7 +105,7 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
             .is_some_and(|init| fallible_call(&init.expr, &self.bindings));
         self.bind(&node.pat, fallible);
         if let Some(init) = &node.init {
-            let discarded = matches!(node.pat, Pat::Wild(_))
+            let discarded = matches!(patterns::binding(&node.pat), Pat::Wild(_))
                 && fallible
                 && !propagation::observes(&init.expr, &self.propagated);
             let swallowed = result_pattern(&node.pat, "Ok")

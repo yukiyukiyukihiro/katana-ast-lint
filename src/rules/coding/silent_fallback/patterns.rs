@@ -1,18 +1,25 @@
 use std::collections::HashSet;
 use syn::{Expr, Pat, Stmt};
 
+pub(super) fn binding(pat: &Pat) -> &Pat {
+    match pat {
+        Pat::Type(typed) => binding(&typed.pat),
+        Pat::Paren(group) => binding(&group.pat),
+        _ => pat,
+    }
+}
+
 pub(super) fn result_pattern(pat: &Pat, variant: &str) -> bool {
     /* WHY: syn 3 は条件付きの分岐を Pat::Guard で包むため、直接のタプルパターンだけを扱う。 */
-    matches!(pat, Pat::TupleStruct(tuple)
+    matches!(binding(pat), Pat::TupleStruct(tuple)
         if tuple.path.segments.last().is_some_and(|seg| seg.ident == variant)
             && (variant == "Ok" || tuple.elems.first().is_some_and(catches_all)))
 }
 
 fn catches_all(pat: &Pat) -> bool {
-    match pat {
+    match binding(pat) {
         Pat::Wild(_) | Pat::Rest(_) => true,
         Pat::Ident(id) => id.subpat.as_ref().is_none_or(|(_, pat)| catches_all(pat)),
-        Pat::Paren(inner) => catches_all(&inner.pat),
         Pat::Or(choice) => choice.cases.iter().any(catches_all),
         _ => false,
     }

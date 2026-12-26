@@ -143,3 +143,24 @@ fn distinguishes_refutable_bindings_from_catch_all_patterns() {
 
 #[path = "failure_handling/evaluation.rs"]
 mod evaluation;
+
+#[test]
+fn type_annotations_and_parentheses_preserve_the_binding_semantics() {
+    for body in [
+        "let _: std::io::Result<()> = std::fs::write(path, bytes);",
+        "let ((_)): std::io::Result<_> = std::fs::read(path);",
+        "let (input): std::io::Result<_> = fs::read(path); input.ok();",
+        "let (Ok(value)): Result<_, _> = load() else { return Ok(()); };",
+        "match load() { (Err(_)) => Vec::new(), Ok(x) => x };",
+    ] {
+        assert_eq!(lint(body).len(), 1, "{body}");
+    }
+    for body in [
+        "let _: () = std::fs::write(path, bytes)?;",
+        "let (input): std::io::Result<_> = fs::read(path); input?;",
+        "let (Ok(value)): Result<_, _> = load() else { return Err(Missing); };",
+        "match load() { (Err(Specific(_))) => Vec::new(), other => other? };",
+    ] {
+        assert!(lint(body).is_empty(), "{body}");
+    }
+}
