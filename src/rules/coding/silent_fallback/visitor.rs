@@ -4,15 +4,38 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, Pat};
 
+impl FailureVisitor<'_> {
+    fn inspect_method(&mut self, node: &syn::ExprMethodCall) {
+        let lost = Self::discards_result(node)
+            && fallible_call(&node.receiver, &self.bindings)
+            && !propagation::observes(&node.receiver, &self.propagated);
+        if patterns::drops_errors(node) || lost {
+            self.report(node.method.span());
+        }
+    }
+}
+
 impl<'ast> Visit<'ast> for FailureVisitor<'_> {
     fn visit_expr(&mut self, node: &'ast Expr) {
+        if let Expr::MethodCall(call) = node {
+            self.inspect_method(call);
+        }
+        if let Some(states) = propagation::operand_states(node, self.forward, &self.propagated) {
+            for (input, forward, names) in states {
+                self.scoped(|v| {
+                    v.forward = forward;
+                    v.propagated = names;
+                    v.visit_expr(input);
+                });
+            }
+            return;
+        }
         let outer = self.forward;
         self.forward = match node {
             Expr::Return(_) | Expr::Try(_) | Expr::Closure(_) | Expr::Async(_) => true,
             Expr::Block(_) | Expr::If(_) | Expr::Match(_) | Expr::Paren(_) | Expr::Group(_) => {
                 outer
             }
-            Expr::MethodCall(call) if patterns::preserves_error(call) => outer,
             _ => false,
         };
         visit::visit_expr(self, node);
@@ -74,24 +97,6 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
         });
     }
 
-    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        if patterns::drops_errors(node)
-            || Self::discards_result(node) && fallible_call(&node.receiver, &self.bindings)
-        {
-            self.report(node.method.span());
-        }
-        if !self.forward {
-            visit::visit_expr_method_call(self, node);
-            return;
-        }
-        self.visit_expr(&node.receiver);
-        self.forward = false;
-        for argument in &node.args {
-            self.visit_expr(argument);
-        }
-        self.forward = true;
-    }
-
     fn visit_local(&mut self, node: &'ast syn::Local) {
         visit::visit_local(self, node);
         let fallible = node
@@ -100,7 +105,9 @@ impl<'ast> Visit<'ast> for FailureVisitor<'_> {
             .is_some_and(|init| fallible_call(&init.expr, &self.bindings));
         self.bind(&node.pat, fallible);
         if let Some(init) = &node.init {
-            let discarded = matches!(node.pat, Pat::Wild(_)) && fallible;
+            let discarded = matches!(node.pat, Pat::Wild(_))
+                && fallible
+                && !propagation::observes(&init.expr, &self.propagated);
             let swallowed = result_pattern(&node.pat, "Ok")
                 && init
                     .diverge

@@ -6,6 +6,7 @@ use syn::{Expr, Ident, Pat, Stmt};
 
 mod control_flow;
 mod evaluation;
+pub(super) use evaluation::operand_states;
 
 type Names = HashSet<Ident>;
 
@@ -85,14 +86,19 @@ fn variable(expr: &Expr) -> Option<&Ident> {
 pub(super) fn observes(expr: &Expr, later: &Names) -> bool {
     let source = match expr {
         Expr::Let(cond) => return observes(&cond.expr, later),
+        Expr::Paren(inner) => return observes(&inner.expr, later),
+        Expr::Group(inner) => return observes(&inner.expr, later),
         Expr::Reference(reference) => &reference.expr,
         Expr::MethodCall(call)
             if matches!(
                 call.method.to_string().as_str(),
-                "as_ref" | "as_mut" | "is_err" | "is_ok"
+                "as_ref" | "as_mut" | "as_deref" | "as_deref_mut" | "is_err" | "is_ok"
             ) =>
         {
             &call.receiver
+        }
+        Expr::MethodCall(call) if preserves_error(call) => {
+            return observes(&call.receiver, later);
         }
         _ => return false,
     };

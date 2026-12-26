@@ -1,16 +1,65 @@
 use super::{Names, analyze_block, control_flow, preserves_error};
 use syn::{BinOp, Expr};
 
-/* WHY: 評価順を逆にたどると、先行する引数の早期終了や再代入で後続の伝播を取り消せる。 */
-fn operand(later: &mut Names, expr: &Expr, forward: bool) {
-    control_flow::retain_expression(expr, later);
-    record(later, expr, forward);
+use std::iter::once;
+
+type Operand<'a> = (&'a Expr, bool);
+
+fn ordered(expr: &Expr, forward: bool) -> Option<Vec<Operand<'_>>> {
+    let inputs = match expr {
+        Expr::MethodCall(call) => {
+            let receiver = (call.receiver.as_ref(), forward && preserves_error(call));
+            once(receiver)
+                .chain(call.args.iter().map(|e| (e, false)))
+                .collect()
+        }
+        Expr::Call(call) => once(call.func.as_ref())
+            .chain(&call.args)
+            .map(|e| (e, false))
+            .collect(),
+        Expr::Array(array) => array.elems.iter().map(|e| (e, false)).collect(),
+        Expr::Tuple(tuple) => tuple.elems.iter().map(|e| (e, false)).collect(),
+        Expr::Struct(record) => record
+            .fields
+            .iter()
+            .map(|f| &f.expr)
+            .chain(record.rest.as_deref())
+            .map(|e| (e, false))
+            .collect(),
+        Expr::Binary(op) if !matches!(op.op, BinOp::And(_) | BinOp::Or(_)) => {
+            vec![(op.left.as_ref(), false), (op.right.as_ref(), false)]
+        }
+        Expr::Index(index) => vec![(index.expr.as_ref(), false), (index.index.as_ref(), false)],
+        _ => return None,
+    };
+    Some(inputs)
 }
 
-fn operands<'a>(later: &mut Names, items: impl DoubleEndedIterator<Item = &'a Expr>) {
-    for item in items.rev() {
-        operand(later, item, false);
+/* WHY: 診断位置と先行文で、同じ評価順・早期終了・再代入の判定を使う。 */
+fn reverse_scan<'a>(
+    later: &mut Names,
+    inputs: Vec<Operand<'a>>,
+    mut observe: impl FnMut(&'a Expr, bool, &Names),
+) {
+    for (expr, forward) in inputs.into_iter().rev() {
+        control_flow::retain_expression(expr, later);
+        observe(expr, forward, later);
+        record(later, expr, forward);
     }
+}
+
+pub(in super::super) fn operand_states<'a>(
+    expr: &'a Expr,
+    forward: bool,
+    later: &Names,
+) -> Option<Vec<(&'a Expr, bool, Names)>> {
+    let inputs = ordered(expr, forward)?;
+    let mut states = Vec::with_capacity(inputs.len());
+    reverse_scan(&mut later.clone(), inputs, |expr, forward, names| {
+        states.push((expr, forward, names.clone()));
+    });
+    states.reverse();
+    Some(states)
 }
 
 pub(super) fn record(later: &mut Names, expr: &Expr, forward: bool) {
@@ -33,45 +82,17 @@ pub(super) fn record(later: &mut Names, expr: &Expr, forward: bool) {
             let (_, sources) = analyze_block(&inner.block, Names::new(), forward);
             later.extend(sources);
         }
-        Expr::MethodCall(call) => {
-            operands(later, call.args.iter());
-            operand(later, &call.receiver, forward && preserves_error(call));
-        }
-        _ => record_operands(later, expr),
-    }
-}
-
-fn record_operands(later: &mut Names, expr: &Expr) {
-    match expr {
-        Expr::Call(call) => {
-            operands(later, call.args.iter());
-            operand(later, &call.func, false);
-        }
-        Expr::Array(array) => operands(later, array.elems.iter()),
-        Expr::Tuple(tuple) => operands(later, tuple.elems.iter()),
-        Expr::Struct(record) => {
-            if let Some(base) = &record.rest {
-                operand(later, base, false);
-            }
-            operands(later, record.fields.iter().map(|f| &f.expr));
-        }
-        Expr::Binary(op) => {
-            if !matches!(op.op, BinOp::And(_) | BinOp::Or(_)) {
-                operand(later, &op.right, false);
-            }
-            operand(later, &op.left, false);
-        }
-        Expr::Index(index) => {
-            operand(later, &index.index, false);
-            operand(later, &index.expr, false);
-        }
-        _ => record_input(later, expr),
+        _ => match ordered(expr, forward) {
+            Some(inputs) => reverse_scan(later, inputs, |_, _, _| {}),
+            None => record_input(later, expr),
+        },
     }
 }
 
 /* WHY: 分岐・ループで必ず評価するのは入力側。クロージャや async、try の本体は別の伝播先を持つ。 */
 fn record_input(later: &mut Names, expr: &Expr) {
     let input = match expr {
+        Expr::Binary(op) => &op.left,
         Expr::If(branch) => &branch.cond,
         Expr::Match(branch) => &branch.expr,
         Expr::Let(binding) => &binding.expr,

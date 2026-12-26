@@ -51,3 +51,60 @@ fn optional_or_deferred_propagation_is_not_guaranteed() {
         assert_eq!(diagnostics(body), 1, "{body}");
     }
 }
+
+#[test]
+fn a_borrowed_preview_is_only_safe_if_the_original_error_is_returned() {
+    for preview in [
+        "result.as_ref().ok()",
+        "result.as_deref().ok()",
+        "result.as_ref().map(Vec::len).unwrap_or(0)",
+        "result.as_ref().map_err(convert).ok()",
+    ] {
+        let body = format!("let result = fs::read(path); let preview = {preview}; log(preview);");
+        assert!(lint(&format!("{body} result?;")).is_empty(), "{preview}");
+        for suffix in [
+            "Ok(())",
+            "if enabled { result?; }",
+            "let result = other(); result",
+        ] {
+            assert_eq!(lint(&format!("{body} {suffix}")).len(), 1, "{preview}");
+        }
+    }
+}
+
+#[test]
+fn later_operands_only_protect_observations_that_reach_them() {
+    let inspect = "match &result { Ok(_) => true, Err(_) => false }";
+    for (expression, expected) in [
+        ("consume(INSPECT, result?)", 0),
+        ("consume(INSPECT, other(result?.len()))", 0),
+        ("consume(INSPECT, result.as_ref().ok(), result?)", 0),
+        ("log(INSPECT).consume(result?)", 0),
+        ("(INSPECT, result?)", 0),
+        ("[INSPECT, result?.is_empty()]", 0),
+        ("Record { ok: INSPECT, bytes: result? }", 0),
+        ("(INSPECT) & result?.is_empty()", 0),
+        ("(INSPECT) && result?.is_empty()", 1),
+        ("(INSPECT) || result?.is_empty()", 1),
+        ("INSPECT; let _ = &&result?.is_empty()", 0),
+        ("consume(INSPECT, other?)", 1),
+        ("consume(INSPECT, || result?)", 1),
+        (
+            "consume(INSPECT, { if skip { return Ok(()); } result? })",
+            1,
+        ),
+        ("consume(INSPECT, { result = other(); }, result?)", 1),
+        ("consume(INSPECT, { let result = other(); result? })", 1),
+    ] {
+        let body = expression.replace("INSPECT", inspect);
+        if expression.starts_with("(INSPECT)") {
+            let block: syn::Block = syn::parse_str(&format!("{{ {body}; }}")).unwrap();
+            assert!(matches!(
+                &block.stmts[..],
+                [syn::Stmt::Expr(syn::Expr::Binary(_), _)]
+            ));
+        }
+        let source = format!("let result = fs::read(path); {body};");
+        assert_eq!(lint(&source).len(), expected, "{body}");
+    }
+}
