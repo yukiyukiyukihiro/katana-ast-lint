@@ -3,6 +3,8 @@ use std::collections::HashSet;
 use syn::visit::Visit;
 use syn::{Expr, Ident, Stmt};
 
+mod control_flow;
+
 type Names = HashSet<Ident>;
 
 /* WHY: 後続の文で同じ結果を返すことが確認できる場合に限り、参照による観測と判断する。 */
@@ -11,6 +13,7 @@ pub(super) fn after_each_statement(block: &syn::Block) -> Vec<Names> {
     let mut states = Vec::with_capacity(block.stmts.len());
     for stmt in block.stmts.iter().rev() {
         states.push(later.clone());
+        control_flow::retain_guaranteed(stmt, &mut later);
         match stmt {
             Stmt::Local(local) => {
                 Shadowed(&mut later).visit_pat(&local.pat);
@@ -32,12 +35,6 @@ fn record(later: &mut Names, expr: &Expr, tail: bool) {
             later.clear();
             let Some(value) = &ret.expr else { return };
             value
-        }
-        Expr::Assign(assign) => {
-            if let Some(name) = variable(&assign.left) {
-                later.remove(name);
-            }
-            return;
         }
         _ if tail => expr,
         _ => return,
