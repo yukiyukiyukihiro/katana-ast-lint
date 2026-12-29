@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1
+
+- Update `proc-macro2` to 1.0.113 and `syn` to 3.0.12.
+- Refresh the pinned `taiki-e/install-action` CI dependency to v2.91.12.
+- No public lint rule or CLI contract changes are included.
+
 ## v0.7.0
 
 - Count test files and inline tests toward the 200-line limit. Enforce three levels of nesting. Both checks and the new Rust `silent-fallback` check report errors.
